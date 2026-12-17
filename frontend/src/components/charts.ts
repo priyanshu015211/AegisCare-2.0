@@ -1,13 +1,14 @@
-import { escapeHtml } from './ui';
+import { escapeHtml } from './ui.ts';
 
 export function barChart(
   data: Array<{ label: string; value: number }>,
   opts: { width?: number; height?: number; color?: string } = {}
 ): string {
+  if (!data.length) return '';
   const width = opts.width ?? 640;
   const height = opts.height ?? 220;
   const color = opts.color ?? 'var(--color-brand)';
-  const padding = { top: 12, bottom: 28, left: 8, right: 8 };
+  const padding = { top: 20, bottom: 28, left: 8, right: 8 };
   const max = Math.max(1, ...data.map((d) => d.value));
   const chartH = height - padding.top - padding.bottom;
   const barW = (width - padding.left - padding.right) / data.length;
@@ -22,13 +23,13 @@ export function barChart(
         <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" opacity="0.85">
           <title>${escapeHtml(d.label)}: ${Number(d.value)}</title>
         </rect>
-        <text x="${x + w / 2}" y="${height - 8}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink-soft)">${escapeHtml(d.label)}</text>
-        <text x="${x + w / 2}" y="${y - 4}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink)">${Number(d.value)}</text>
+        <text x="${x + w / 2}" y="${height - 8}" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="var(--color-ink-soft)">${escapeHtml(d.label)}</text>
+        <text x="${x + w / 2}" y="${y - 4}" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="var(--color-ink)">${Number(d.value)}</text>
       `;
     })
     .join('');
 
-  return `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto" role="img">
+  return `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto" role="img" aria-label="${escapeHtml(data.map(d => d.label + ': ' + d.value).join(', '))}">
     <line x1="${padding.left}" y1="${padding.top + chartH}" x2="${width - padding.right}" y2="${padding.top + chartH}" stroke="var(--color-line-strong)" stroke-width="1"/>
     ${bars}
   </svg>`;
@@ -38,10 +39,11 @@ export function lineChart(
   data: Array<{ label: string; value: number }>,
   opts: { width?: number; height?: number; color?: string } = {}
 ): string {
+  if (!data.length) return '';
   const width = opts.width ?? 640;
   const height = opts.height ?? 220;
   const color = opts.color ?? 'var(--color-brand)';
-  const padding = { top: 16, bottom: 28, left: 12, right: 12 };
+  const padding = { top: 24, bottom: 36, left: 27, right: 27 };
   const max = Math.max(1, ...data.map((d) => d.value));
   const min = Math.min(0, ...data.map((d) => d.value));
   const chartH = height - padding.top - padding.bottom;
@@ -60,15 +62,17 @@ export function lineChart(
 
   const areaD = `${pathD} L ${points[points.length - 1].x.toFixed(1)} ${(padding.top + chartH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padding.top + chartH).toFixed(1)} Z`;
 
+  const stride = Math.ceil(points.length / 7);
   const dots = points
     .map(
-      (p) =>
+      (p, i) =>
         `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="${color}"><title>${escapeHtml(p.label)}: ${Number(p.value)}</title></circle>
-         <text x="${p.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink-soft)">${escapeHtml(p.label)}</text>`
+         ${p.value > 0 ? `<text x="${p.x}" y="${p.y - 10}" text-anchor="middle" font-size="14" fill="currentColor">${Number(p.value)}</text>` : ''}
+         ${i % stride === 0 || i === points.length - 1 ? `<text x="${p.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="var(--color-ink-soft)">${escapeHtml(p.label)}</text>` : ''}`
     )
     .join('');
 
-  return `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto" role="img">
+  return `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto" role="img" aria-label="${escapeHtml(data.map(d => d.label + ': ' + d.value).join(', '))}">
     <line x1="${padding.left}" y1="${padding.top + chartH}" x2="${width - padding.right}" y2="${padding.top + chartH}" stroke="var(--color-line-strong)" stroke-width="1"/>
     <path d="${areaD}" fill="${color}" opacity="0.08"/>
     <path d="${pathD}" fill="none" stroke="${color}" stroke-width="2"/>
@@ -103,7 +107,7 @@ export function donutChart(
     })
     .join('');
 
-  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img">
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="${escapeHtml(data.map(d => d.label + ': ' + d.value).join(', '))}">
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--color-line)" stroke-width="${thickness}"/>
     ${segments}
     <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-size="20" font-weight="600" font-family="var(--font-display)" fill="var(--color-ink)">${total}</text>

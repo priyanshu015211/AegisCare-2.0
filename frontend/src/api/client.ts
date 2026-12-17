@@ -166,6 +166,7 @@ export interface Doctor {
 }
 
 export interface VolumePoint {
+  bucket_start: string;
   hour: string;
   patients: number;
 }
