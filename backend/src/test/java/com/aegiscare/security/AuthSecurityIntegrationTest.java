@@ -94,6 +94,14 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
+    void healthIsPublicAfterBootstrapCompletes() throws Exception {
+        mvc.perform(get("/api/v1/system/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.storage.connected").value(true));
+    }
+
+    @Test
     void protectedWorkspaceRequiresAuthentication() throws Exception {
         mvc.perform(get("/api/v1/dashboard/summary"))
                 .andExpect(status().isUnauthorized());
