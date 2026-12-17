@@ -58,8 +58,8 @@ class MySqlPersistenceIntegrationTest {
         Set<String> appliedVersions = Arrays.stream(flyway.info().applied())
                 .map(info -> info.getVersion().getVersion())
                 .collect(Collectors.toSet());
-        assertTrue(appliedVersions.containsAll(Set.of("1", "2")),
-                "Expected V1 and V2 migrations to be applied; found " + appliedVersions);
+        assertTrue(appliedVersions.containsAll(Set.of("1", "2", "3")),
+                "Expected V1 through V3 migrations to be applied; found " + appliedVersions);
 
         Integer innodbTables = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.tables " +

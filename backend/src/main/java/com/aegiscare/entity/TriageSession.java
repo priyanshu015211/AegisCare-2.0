@@ -41,6 +41,32 @@ public class TriageSession {
     @Column(name = "created_by_user_id", length = 36)
     private String createdByUserId;
 
+    @Column(name = "acknowledged_at")
+    private Instant acknowledgedAt;
+    @Column(name = "acknowledged_by", length = 36)
+    private String acknowledgedBy;
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+    @Column(name = "resolved_by", length = 36)
+    private String resolvedBy;
+
+    public Instant getAcknowledgedAt() { return acknowledgedAt; }
+    public String getAcknowledgedBy() { return acknowledgedBy; }
+    public Instant getResolvedAt() { return resolvedAt; }
+    public String getResolvedBy() { return resolvedBy; }
+
+    public void acknowledge(String userId) {
+        acknowledgedBy = userId;
+        acknowledgedAt = Instant.now();
+        status = "acknowledged";
+    }
+
+    public void resolve(String userId) {
+        resolvedBy = userId;
+        resolvedAt = Instant.now();
+        status = "resolved";
+    }
+
     @Column(name = "started_at")
     private Instant startedAt = Instant.now();
 
