@@ -66,7 +66,8 @@ public class GoogleSpeechService {
             Map<String, Object> body = Map.of("config", config, "audio", audio);
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(SPEECH_RECOGNIZE_URL + "?key=" + apiKey))
+                    .uri(URI.create(SPEECH_RECOGNIZE_URL))
+                    .header("X-Goog-Api-Key", apiKey)
                     .timeout(Duration.ofSeconds(20))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
@@ -75,7 +76,7 @@ public class GoogleSpeechService {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
                 throw new SpeechApiException(
-                        "Google Speech-to-Text request failed (" + response.statusCode() + "): " + response.body());
+                        "Google Speech-to-Text request failed (" + response.statusCode() + ").");
             }
 
             JsonNode root = objectMapper.readTree(response.body());
@@ -92,7 +93,7 @@ public class GoogleSpeechService {
             }
             return transcript.toString().trim();
         } catch (IOException e) {
-            throw new SpeechApiException("Failed to reach Google Speech-to-Text: " + e.getMessage());
+            throw new SpeechApiException("Failed to reach Google Speech-to-Text.");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new SpeechApiException("Speech-to-Text request was interrupted.");
@@ -108,7 +109,8 @@ public class GoogleSpeechService {
             Map<String, Object> body = Map.of("input", input, "voice", voice, "audioConfig", audioConfig);
 
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(TEXT_SYNTHESIZE_URL + "?key=" + apiKey))
+                    .uri(URI.create(TEXT_SYNTHESIZE_URL))
+                    .header("X-Goog-Api-Key", apiKey)
                     .timeout(Duration.ofSeconds(20))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
@@ -117,7 +119,7 @@ public class GoogleSpeechService {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
                 throw new SpeechApiException(
-                        "Google Text-to-Speech request failed (" + response.statusCode() + "): " + response.body());
+                        "Google Text-to-Speech request failed (" + response.statusCode() + ").");
             }
 
             JsonNode root = objectMapper.readTree(response.body());
@@ -127,7 +129,7 @@ public class GoogleSpeechService {
             }
             return Base64.getDecoder().decode(base64Audio);
         } catch (IOException e) {
-            throw new SpeechApiException("Failed to reach Google Text-to-Speech: " + e.getMessage());
+            throw new SpeechApiException("Failed to reach Google Text-to-Speech.");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new SpeechApiException("Text-to-Speech request was interrupted.");
