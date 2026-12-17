@@ -3,6 +3,8 @@ package com.aegiscare.controller;
 import com.aegiscare.entity.Hospital;
 import com.aegiscare.repository.HospitalRepository;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -60,6 +62,28 @@ public class AdminHospitalController {
         hospital.setHasEmergency(request.hasEmergency());
         hospital.setHasIcu(request.hasIcu());
         return view(hospitals.save(hospital));
+    }
+
+    public record OccupancyRequest(
+            @NotNull @Min(0) @Max(100_000) Integer currentOccupancy,
+            @NotNull @Min(0) @Max(10_000) Integer erOccupancy,
+            @NotNull Integer previousBeds, @NotNull Integer previousEr) { }
+
+    @PatchMapping("/{id}/occupancy")
+    @Transactional
+    public HospitalView updateOccupancy(@PathVariable String id, @Valid @RequestBody OccupancyRequest request) {
+        Hospital hospital = hospitals.findLockedById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hospital not found"));
+        if (!request.previousBeds().equals(hospital.getCurrentOccupancy())
+                || !request.previousEr().equals(hospital.getErOccupancy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Occupancy changed. Refresh before editing again.");
+        }
+        if (request.currentOccupancy() > hospital.getTotalBeds() || request.erOccupancy() > hospital.getErCapacity()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Occupancy cannot exceed capacity");
+        }
+        hospital.setCurrentOccupancy(request.currentOccupancy());
+        hospital.setErOccupancy(request.erOccupancy());
+        return view(hospital);
     }
 
     private static HospitalView view(Hospital hospital) {
