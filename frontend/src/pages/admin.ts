@@ -1,0 +1,118 @@
+import { api, type AuthUser } from '../api/client';
+import { escapeHtml, panelHeader } from '../components/ui';
+import { heading, notice, refreshButton, showError } from '../components/workspace';
+
+export interface Hospital {
+  id: string;
+  name: string;
+  city: string;
+  totalBeds: number;
+  currentOccupancy: number;
+  erCapacity: number;
+  erOccupancy: number;
+  ambulances: number;
+  hasEmergency: boolean;
+  hasIcu: boolean;
+}
+
+export function hospitalOptions(hospitals: Hospital[]) {
+  return hospitals.map(h => `<option value="${escapeHtml(h.id)}">${escapeHtml(h.name)} · ${escapeHtml(h.city)}</option>`).join('');
+}
+
+function quantity(label: string, name: string, max: number, value = 0) {
+  return `<label class="field">${label}
+    <input name="${name}" type="number" required min="0" max="${Number(max)}" value="${Number(value)}"></label>`;
+}
+
+function facilityForm(h?: Hospital) {
+  return `<section class="panel">
+    ${panelHeader(h ? 'Update occupancy' : 'Add hospital', h ? h.name : 'Enter the current facility figures.')}
+    <form class="work-stack" id="facility-form">
+      <div class="field-grid">
+        ${h ? '' : `<label class="field wide">Hospital name<input name="name" required maxlength="160"></label>
+          <label class="field wide">City<input name="city" required maxlength="100"></label>
+          ${quantity('Total beds', 'totalBeds', 100000)}${quantity('ER capacity', 'erCapacity', 10000)}`}
+        ${quantity('Occupied beds', 'currentOccupancy', h?.totalBeds ?? 100000, h?.currentOccupancy)}
+        ${quantity('Occupied ER beds', 'erOccupancy', h?.erCapacity ?? 10000, h?.erOccupancy)}
+        ${h ? '' : `${quantity('Ambulances', 'ambulances', 10000)}
+          <div class="grid text-sm">
+            <label><input type="checkbox" name="hasEmergency" checked> Emergency care</label>
+            <label><input type="checkbox" name="hasIcu"> ICU</label>
+          </div>`}
+      </div>
+      <div class="action-bar"><button class="button-primary" type="submit">${h ? 'Save occupancy' : 'Create hospital'}</button>
+        ${h ? '<button type="button" id="cancel" class="button-secondary">Cancel</button>' : ''}</div>
+    </form>
+  </section>`;
+}
+
+export async function renderAdmin(container: HTMLElement, user: AuthUser) {
+  if (user.role !== 'ADMIN') return;
+  const path = '/admin/hospitals';
+  async function load(message = '') {
+    container.innerHTML = '<div class="page-loading" role="status">Loading hospitals…</div>';
+    try {
+      const hospitals = await api.get<Hospital[]>(path);
+      hospitals.sort((a, b) => a.name.localeCompare(b.name));
+      container.innerHTML = heading('Administration', 'Manage hospitals and reported capacity across the network.', refreshButton) + `
+        <div id="feedback"></div>
+        <div class="work-split">
+          <section class="panel">
+            ${panelHeader('Hospitals', `${hospitals.length} facilities · Occupied / total`)}
+            <div class="work-list">${hospitals.map((h, index) => `<article>
+              <div><strong>${escapeHtml(h.name)}</strong><small>${escapeHtml(h.city)} · ${Number(h.ambulances)} ambulances</small>
+              <small>Beds ${Number(h.currentOccupancy)} / ${Number(h.totalBeds)} · ER ${Number(h.erOccupancy)} / ${Number(h.erCapacity)}</small>
+              <progress class="capacity-progress" value="${Number(h.currentOccupancy)}" max="${Math.max(1, h.totalBeds)}" aria-label="Bed occupancy"></progress></div>
+              <button class="button-secondary" data-edit="${index}">Edit occupancy</button>
+            </article>`).join('') || '<p class="hint">Add your first hospital to start triage and assign staff.</p>'}</div>
+          </section>
+          <div id="editor"></div>
+        </div>`;
+      const feedback = container.querySelector<HTMLElement>('#feedback')!;
+      const editor = container.querySelector<HTMLElement>('#editor')!;
+      if (message) notice(feedback, message);
+      container.querySelector<HTMLButtonElement>('#refresh')!.onclick = () => void load();
+
+      function edit(hospital?: Hospital) {
+        editor.innerHTML = facilityForm(hospital);
+        const form = editor.querySelector('form')!;
+        if (hospital) {
+          form.querySelector<HTMLInputElement>('input')?.focus();
+          editor.querySelector<HTMLButtonElement>('#cancel')!.onclick = () => edit();
+        }
+        form.onsubmit = async event => {
+          event.preventDefault();
+          const data = new FormData(form);
+          const currentOccupancy = Number(data.get('currentOccupancy'));
+          const erOccupancy = Number(data.get('erOccupancy'));
+          const controls = container.querySelectorAll<HTMLButtonElement>('button');
+          controls.forEach(b => { b.disabled = true; });
+          try {
+            if (hospital) {
+              await api.patch(`${path}/${encodeURIComponent(hospital.id)}/occupancy`, {
+                currentOccupancy, erOccupancy, previousBeds: hospital.currentOccupancy, previousEr: hospital.erOccupancy,
+              });
+              await load('Occupancy updated.');
+            } else {
+              await api.post(path, {
+                name: data.get('name'), city: data.get('city'), totalBeds: Number(data.get('totalBeds')),
+                erCapacity: Number(data.get('erCapacity')), currentOccupancy, erOccupancy,
+                ambulances: Number(data.get('ambulances')), hasEmergency: data.has('hasEmergency'), hasIcu: data.has('hasIcu'),
+              });
+              await load('Hospital created. You can now assign staff to it.');
+            }
+          } catch (error) {
+            showError(feedback, error, load);
+            feedback.scrollIntoView({ block: 'nearest' });
+            controls.forEach(b => { b.disabled = false; });
+          }
+        };
+      }
+      edit();
+      container.querySelectorAll<HTMLButtonElement>('[data-edit]').forEach(b => {
+        b.onclick = () => edit(hospitals[Number(b.dataset.edit)]);
+      });
+    } catch (error) { showError(container, error, load); }
+  }
+  await load();
+}

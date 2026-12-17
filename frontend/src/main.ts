@@ -6,6 +6,7 @@ import { renderTriage } from './pages/triage';
 import { renderEmergency } from './pages/emergency';
 import { renderCoordination } from './pages/coordination';
 import { renderAnalytics } from './pages/analytics';
+import { renderAdmin } from './pages/admin';
 import { renderLanding } from './pages/landing';
 import { api, getAccessToken, type AuthUser } from './api/client';
 import { renderLogin } from './pages/login';
@@ -17,6 +18,7 @@ const routes: Record<string, Page> = {
   emergency: renderEmergency,
   coordination: renderCoordination,
   analytics: renderAnalytics,
+  admin: renderAdmin,
 };
 
 const root = document.querySelector<HTMLElement>('#app')!;

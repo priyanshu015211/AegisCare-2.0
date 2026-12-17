@@ -14,6 +14,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'triage', label: 'Patient triage', glyph: '✚', group: 'Workspace' },
   { id: 'emergency', label: 'Emergency center', glyph: '⌁', group: 'Workspace' },
   { id: 'coordination', label: 'Coordination', glyph: '◇', group: 'Workspace' },
+  { id: 'admin', label: 'Administration', glyph: '⚙', group: 'Workspace' },
   { id: 'analytics', label: 'Analytics', glyph: '▥', group: 'Insights' },
 ];
 
@@ -66,9 +67,8 @@ export function renderShell(root: HTMLElement, activeId: string, user: AuthUser,
 function buildSidebar(activeId: string, user: AuthUser): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'app-sidebar';
-  const visibleItems = user.role === 'COORDINATOR'
-    ? NAV_ITEMS.filter(item => item.id !== 'triage')
-    : NAV_ITEMS;
+  const visibleItems = NAV_ITEMS.filter(item =>
+    (item.id !== 'triage' || user.role !== 'COORDINATOR') && (item.id !== 'admin' || user.role === 'ADMIN'));
   const roleLabel = user.role === 'ADMIN' ? 'Administrator'
     : user.role === 'CLINICIAN' ? 'Clinician' : 'Care coordinator';
   const initials = user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();

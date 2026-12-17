@@ -37,3 +37,4 @@
   .panel { padding: 16px; }
   .intro-actions:empty { display: none; }
 }
+.capacity-progress { accent-color: #087f83; height: 9px; width: min(220px, 100%); }
