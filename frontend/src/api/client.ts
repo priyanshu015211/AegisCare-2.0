@@ -158,6 +158,7 @@ export interface QueueItem {
 }
 
 export interface Doctor {
+  hospital_id: string;
   id: string;
   full_name: string;
   specialty: string;

@@ -43,3 +43,6 @@
 #results h3 { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
 #results p { font-size: 14px; color: #45606e; line-height: 1.7; }
 #triage-error:empty { display: none; }
+.schedule-form { background: #f2f8f8; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+#page-content .schedule-form summary { font-size: 14px; font-weight: 600; color: #06666a; cursor: pointer; }
+.form-feedback:empty { display: none; }

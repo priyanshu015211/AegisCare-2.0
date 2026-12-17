@@ -1,4 +1,6 @@
-import { api, type CoordinationSummary, type QueueItem, type Doctor } from '../api/client';
+import { enableScheduling } from './scheduling';
+import type { Hospital } from './hospitals';
+import { api, type AuthUser, type CoordinationSummary, type QueueItem, type Doctor } from '../api/client';
 import { statTile, panelHeader, escapeHtml } from '../components/ui';
 import { heading, pager, showError, dateTime, refreshButton, notice, type PageResult } from '../components/workspace';
 
@@ -28,17 +30,18 @@ function visitCard(visit: Visit, index: number) {
   </article>`;
 }
 
-export async function renderCoordination(container: HTMLElement) {
+export async function renderCoordination(container: HTMLElement, user: AuthUser) {
   let page = 0;
   const path = '/coordination/appointments';
   async function load(message = '') {
     container.innerHTML = '<div class="page-loading" role="status">Loading coordination…</div>';
     try {
-      const [summary, queue, doctors, visits] = await Promise.all([
+      const [summary, queue, doctors, visits, hospitals] = await Promise.all([
         api.get<CoordinationSummary>('/coordination/summary'),
         api.get<QueueItem[]>('/coordination/queue'),
         api.get<Doctor[]>('/coordination/doctors'),
         api.get<PageResult<Visit>>(`${path}?page=${page}`),
+        user.role === 'ADMIN' ? api.get<Hospital[]>('/admin/hospitals') : Promise.resolve([]),
       ]);
       if (!visits.items.length && page > 0) { page = Math.max(0, visits.pages - 1); await load(message); return; }
       container.innerHTML = heading('Coordination', 'Manage upcoming visits and check team availability.', refreshButton) + `
@@ -52,6 +55,7 @@ export async function renderCoordination(container: HTMLElement) {
           <div class="work-stack">
             <section class="panel">
               ${panelHeader('Appointment schedule', `${visits.total} active visits · Local time`)}
+              <div id="scheduling"></div>
               <div class="work-list">${visits.items.map(visitCard).join('') || '<p class="hint">No active appointments.</p>'}</div>
               ${pager(page, visits)}
             </section>
@@ -70,6 +74,7 @@ export async function renderCoordination(container: HTMLElement) {
               <span class="tag">${escapeHtml(doctor.status)}</span></article>`).join('') || '<p class="hint">No doctors listed.</p>'}</div>
           </section>
         </div>`;
+      enableScheduling(container.querySelector('#scheduling')!, user, doctors, hospitals, load);
       const feedback = container.querySelector<HTMLElement>('#feedback')!;
       if (message) notice(feedback, message);
       container.querySelector<HTMLButtonElement>('#refresh')!.onclick = () => void load();
