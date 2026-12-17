@@ -1,10 +1,11 @@
-import { api, type AnalyzeResponse } from '../api/client';
+import { api, type AuthUser, type AnalyzeResponse } from '../api/client';
 import { panelHeader, severityBadge, escapeHtml } from '../components/ui';
 
-let activeRecorder: MediaRecorder | null = null;
-let activeAudio: HTMLAudioElement | null = null;
+import { enableDictation, enablePlayback } from '../components/voice';
 
-export async function renderTriage(container: HTMLElement) {
+export async function renderTriage(container: HTMLElement, _user: AuthUser, signal: AbortSignal) {
+  let playback = new AbortController();
+  signal.addEventListener('abort', () => playback.abort(), { once: true });
   container.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
       <div class="lg:col-span-2 panel p-5 h-fit">
@@ -31,7 +32,7 @@ export async function renderTriage(container: HTMLElement) {
             </div>
             <textarea name="symptoms" rows="4" placeholder="fever, cough, fatigue"
               class="mt-1 w-full border border-line bg-white px-3 py-2 text-sm focus:outline-none focus:border-brand">fever, cough, fatigue</textarea>
-            <div id="voice-status" class="text-xs text-ink-soft mt-1 hidden"></div>
+            <div id="voice-status" role="status" class="hint"></div>
           </div>
           <button type="submit" id="triage-submit"
             class="w-full bg-brand text-white text-sm font-medium py-2.5 hover:bg-brand-strong transition-colors">
@@ -55,15 +56,15 @@ export async function renderTriage(container: HTMLElement) {
   const results = container.querySelector('#triage-results') as HTMLElement;
   const symptomsField = container.querySelector('textarea[name="symptoms"]') as HTMLTextAreaElement;
   const micBtn = container.querySelector('#mic-btn') as HTMLButtonElement;
-  const micLabel = container.querySelector('#mic-label') as HTMLElement;
   const voiceStatus = container.querySelector('#voice-status') as HTMLElement;
 
-  setupMic(micBtn, micLabel, voiceStatus, symptomsField);
+  enableDictation(micBtn, voiceStatus, symptomsField, submitBtn, signal);
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     errorBox.classList.add('hidden');
-    stopActivePlayback();
+    playback.abort();
+    playback = new AbortController();
 
     const fd = new FormData(form);
     const patientId = String(fd.get('patientId') ?? '').trim();
@@ -86,7 +87,9 @@ export async function renderTriage(container: HTMLElement) {
     try {
       const response = await api.post<AnalyzeResponse>('/ai/analyze', { patientId, symptoms, duration });
       results.innerHTML = buildResults(response);
-      void speakResult(results, response.analysis);
+      if (signal.aborted) return;
+      enablePlayback(results.querySelector('button')!, results.querySelector('#speak-status')!,
+        `${response.analysis.reasoning} ${response.analysis.follow_up_question}`, playback.signal);
     } catch (err) {
       errorBox.textContent = `Failed to reach backend: ${(err as Error).message}`;
       errorBox.classList.remove('hidden');
@@ -96,121 +99,6 @@ export async function renderTriage(container: HTMLElement) {
       submitBtn.textContent = 'Analyze Patient';
     }
   });
-}
-
-function setupMic(
-  micBtn: HTMLButtonElement,
-  micLabel: HTMLElement,
-  voiceStatus: HTMLElement,
-  symptomsField: HTMLTextAreaElement,
-) {
-  let recording = false;
-  let chunks: BlobPart[] = [];
-
-  micBtn.addEventListener('click', async () => {
-    if (recording) {
-      activeRecorder?.stop();
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      voiceStatus.textContent = 'Voice input is not supported in this browser.';
-      voiceStatus.classList.remove('hidden');
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      chunks = [];
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : 'audio/webm';
-      const recorder = new MediaRecorder(stream, { mimeType });
-      activeRecorder = recorder;
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-
-      recorder.onstop = async () => {
-        recording = false;
-        micLabel.textContent = 'Speak';
-        micBtn.classList.remove('border-severity-critical', 'text-severity-critical');
-        stream.getTracks().forEach((t) => t.stop());
-        activeRecorder = null;
-
-        const blob = new Blob(chunks, { type: mimeType });
-        voiceStatus.textContent = 'Transcribing\u2026';
-        voiceStatus.classList.remove('hidden');
-        micBtn.disabled = true;
-
-        try {
-          const { transcript } = await api.transcribeAudio(blob);
-          if (transcript) {
-            const current = symptomsField.value.trim();
-            symptomsField.value = current ? `${current}, ${transcript}` : transcript;
-            voiceStatus.textContent = `Heard: "${transcript}"`;
-          } else {
-            voiceStatus.textContent = "Didn't catch any speech \u2014 try again.";
-          }
-        } catch (err) {
-          voiceStatus.textContent = `Voice input unavailable: ${(err as Error).message}`;
-        } finally {
-          micBtn.disabled = false;
-        }
-      };
-
-      recorder.start();
-      recording = true;
-      micLabel.textContent = 'Stop';
-      micBtn.classList.add('border-severity-critical', 'text-severity-critical');
-      voiceStatus.textContent = 'Listening\u2026 tap Stop when done.';
-      voiceStatus.classList.remove('hidden');
-    } catch {
-      voiceStatus.textContent = 'Microphone access was denied or unavailable.';
-      voiceStatus.classList.remove('hidden');
-    }
-  });
-}
-
-function stopActivePlayback() {
-  if (activeAudio) {
-    activeAudio.pause();
-    activeAudio = null;
-  }
-}
-
-async function speakResult(resultsContainer: HTMLElement, analysis: AnalyzeResponse['analysis']) {
-  const speakStatus = resultsContainer.querySelector('#speak-status') as HTMLElement | null;
-  const stopBtn = resultsContainer.querySelector('#speak-stop') as HTMLButtonElement | null;
-  if (!speakStatus) return;
-
-  const text = `${analysis.reasoning} ${analysis.follow_up_question}`;
-  try {
-    const audioBlob = await api.synthesizeSpeech(text);
-    const url = URL.createObjectURL(audioBlob);
-    const audio = new Audio(url);
-    activeAudio = audio;
-
-    speakStatus.textContent = '\u{1F50A} Speaking response\u2026';
-    speakStatus.classList.remove('hidden');
-    stopBtn?.classList.remove('hidden');
-
-    stopBtn?.addEventListener('click', () => stopActivePlayback());
-
-    audio.addEventListener('ended', () => {
-      speakStatus.classList.add('hidden');
-      stopBtn?.classList.add('hidden');
-      URL.revokeObjectURL(url);
-      if (activeAudio === audio) activeAudio = null;
-    });
-
-    await audio.play();
-  } catch {
-    // Voice may not be configured (no API key) or the request failed \u2014
-    // fail silently since the text results are already shown.
-    speakStatus.classList.add('hidden');
-  }
 }
 
 function buildResults(response: AnalyzeResponse): string {
@@ -230,11 +118,8 @@ function buildResults(response: AnalyzeResponse): string {
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <span id="speak-status" class="text-xs text-ink-soft hidden"></span>
-          <button type="button" id="speak-stop"
-            class="hidden text-xs font-mono uppercase tracking-wide border border-line px-2 py-1 hover:border-brand transition-colors">
-            Stop
-          </button>
+          <span id="speak-status" role="status" class="hint"></span>
+          <button type="button" class="button-secondary">Read aloud</button>
         </div>
       </div>
 
