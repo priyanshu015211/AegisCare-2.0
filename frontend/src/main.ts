@@ -1,4 +1,5 @@
 import './styles/main.css';
+import './styles/workspace.css';
 import { renderShell } from './components/shell';
 import { renderDashboard } from './pages/dashboard';
 import { renderTriage } from './pages/triage';
