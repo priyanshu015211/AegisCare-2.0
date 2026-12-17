@@ -46,6 +46,8 @@ async function navigate(): Promise<void> {
     return;
   }
 
+  // Remove the previous workspace before waiting for the identity check.
+  root.querySelector('#page-content')?.replaceChildren();
   let user: AuthUser;
   try {
     user = await api.get<AuthUser>('/auth/me', signal);
