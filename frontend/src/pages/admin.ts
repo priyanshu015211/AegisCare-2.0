@@ -2,22 +2,8 @@ import { api, type AuthUser } from '../api/client';
 import { escapeHtml, panelHeader } from '../components/ui';
 import { heading, notice, refreshButton, showError } from '../components/workspace';
 
-export interface Hospital {
-  id: string;
-  name: string;
-  city: string;
-  totalBeds: number;
-  currentOccupancy: number;
-  erCapacity: number;
-  erOccupancy: number;
-  ambulances: number;
-  hasEmergency: boolean;
-  hasIcu: boolean;
-}
-
-export function hospitalOptions(hospitals: Hospital[]) {
-  return hospitals.map(h => `<option value="${escapeHtml(h.id)}">${escapeHtml(h.name)} · ${escapeHtml(h.city)}</option>`).join('');
-}
+import { type Hospital } from './hospitals';
+import { renderStaff } from './staff';
 
 function quantity(label: string, name: string, max: number, value = 0) {
   return `<label class="field">${label}
@@ -49,12 +35,18 @@ function facilityForm(h?: Hospital) {
 export async function renderAdmin(container: HTMLElement, user: AuthUser) {
   if (user.role !== 'ADMIN') return;
   const path = '/admin/hospitals';
+  let staff = false;
   async function load(message = '') {
     container.innerHTML = '<div class="page-loading" role="status">Loading hospitals…</div>';
     try {
       const hospitals = await api.get<Hospital[]>(path);
       hospitals.sort((a, b) => a.name.localeCompare(b.name));
-      container.innerHTML = heading('Administration', 'Manage hospitals and reported capacity across the network.', refreshButton) + `
+      container.innerHTML = heading('Administration', 'Manage facilities and team access across the network.', refreshButton) + `
+        <div class="work-line mb-5">
+          <button id="facilities" class="${staff ? 'button-secondary' : 'button-primary'}" aria-pressed="${!staff}">Hospitals</button>
+          <button id="staff" class="${staff ? 'button-primary' : 'button-secondary'}" aria-pressed="${staff}">Staff accounts</button>
+        </div>
+        <div id="admin-body">
         <div id="feedback"></div>
         <div class="work-split">
           <section class="panel">
@@ -67,11 +59,15 @@ export async function renderAdmin(container: HTMLElement, user: AuthUser) {
             </article>`).join('') || '<p class="hint">Add your first hospital to start triage and assign staff.</p>'}</div>
           </section>
           <div id="editor"></div>
-        </div>`;
+        </div></div>`;
+      container.querySelector<HTMLButtonElement>('#staff')!.onclick = () => { if (!staff) { staff = true; void load(); } };
+      container.querySelector<HTMLButtonElement>('#facilities')!.onclick = () => { if (staff) { staff = false; void load(); } };
       const feedback = container.querySelector<HTMLElement>('#feedback')!;
       const editor = container.querySelector<HTMLElement>('#editor')!;
       if (message) notice(feedback, message);
       container.querySelector<HTMLButtonElement>('#refresh')!.onclick = () => void load();
+
+      if (staff) return renderStaff(container.querySelector<HTMLElement>('#admin-body')!, hospitals, user);
 
       function edit(hospital?: Hospital) {
         editor.innerHTML = facilityForm(hospital);
