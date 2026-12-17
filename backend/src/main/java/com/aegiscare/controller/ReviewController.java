@@ -11,6 +11,10 @@ import jakarta.validation.constraints.Size;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.*;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @RestController
@@ -35,5 +39,24 @@ public class ReviewController {
         var result = sessions.searchReviews(user.hospitalScope(), search.state(), search.query().trim(),
                 PageRequest.of(search.page(), 10));
         return new Results(result.getContent(), result.getTotalElements(), result.getTotalPages());
+    }
+
+    public record Update(@NotNull @Pattern(regexp = "acknowledged|resolved") String status) { }
+
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','CLINICIAN')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void transition(@PathVariable String id, @Valid @RequestBody Update update) {
+        var session = sessions.lockReview(user.hospitalScope(), id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found"));
+        boolean waiting = "escalated".equals(session.getStatus()) || "active".equals(session.getStatus());
+        if (waiting && "acknowledged".equals(update.status())) {
+            session.acknowledge(user.userId());
+        } else if ("acknowledged".equals(session.getStatus()) && "resolved".equals(update.status())) {
+            session.resolve(user.userId());
+        } else {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Review status changed. Refresh the queue.");
+        }
     }
 }

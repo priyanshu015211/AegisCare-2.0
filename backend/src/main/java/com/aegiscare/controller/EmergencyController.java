@@ -35,6 +35,7 @@ public class EmergencyController {
     }
 
     private String statusLabel(TriageSession session) {
+        if ("acknowledged".equals(session.getStatus())) return "Acknowledged";
         if ("critical".equals(session.getSeverity())) return "Critical";
         if (Boolean.TRUE.equals(session.getEscalationNeeded())) return "Escalated";
         return "Under Review";

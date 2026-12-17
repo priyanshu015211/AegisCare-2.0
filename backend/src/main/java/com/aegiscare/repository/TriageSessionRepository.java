@@ -1,6 +1,9 @@
 package com.aegiscare.repository;
 
 import com.aegiscare.entity.TriageSession;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -65,4 +68,8 @@ public interface TriageSessionRepository extends JpaRepository<TriageSession, St
             countQuery = "select count(s) from TriageSession s " + FILTER)
     Page<ReviewRow> searchReviews(@Param("scope") String scope, @Param("state") String state,
                                   @Param("query") String query, Pageable page);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s" + SCOPE + QUALIFIES + "and s.id = :id")
+    Optional<TriageSession> lockReview(@Param("scope") String scope, @Param("id") String id);
 }
