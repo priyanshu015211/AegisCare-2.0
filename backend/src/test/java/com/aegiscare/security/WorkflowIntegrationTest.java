@@ -222,4 +222,48 @@ class WorkflowIntegrationTest {
                 .andExpect(status().isNoContent());
         mvc.perform(get(VISITS).with(as(coordinator))).andExpect(jsonPath("$.total").value(0));
     }
+
+    private String addDoctor(String facility, String name) throws Exception {
+        String payload = mapper.writeValueAsString(Map.of("fullName", name, "specialty", "Example",
+                "department", "Demo", "hospitalId", facility));
+        String response = mvc.perform(post(API + "admin/doctors").with(as(admin)).contentType(JSON).content(payload))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return mapper.readTree(response).path("id").asText();
+    }
+
+    private String booking(String doctor, Instant start, String patient) throws Exception {
+        return mapper.writeValueAsString(Map.of("patientCode", patient, "doctorId", doctor,
+                "scheduledAt", start, "appointmentType", "phone"));
+    }
+
+    @Test
+    void bookingChecksHospitalAndBothCalendarsIncludingAdjacentSlots() throws Exception {
+        String first = addDoctor(local, "First Doctor");
+        String second = addDoctor(local, "Second Doctor");
+        String outside = addDoctor(remote, "Remote Doctor");
+        for (String code : java.util.List.of("DEMO-A", "DEMO-B")) {
+            mvc.perform(post(API + "ai/analyze").with(as(clinician)).contentType(JSON)
+                    .content(mapper.writeValueAsString(Map.of("patientId", code, "symptoms", new String[]{"test"}))))
+                    .andExpect(status().isOk());
+        }
+        Instant start = Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
+        mvc.perform(post(VISITS).with(as(coordinator)).contentType(JSON).content(booking(outside, start, "DEMO-A")))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(VISITS).with(as(coordinator)).contentType(JSON).content(booking(first, start, "DEMO-A")))
+                .andExpect(status().isCreated());
+        mvc.perform(post(VISITS).with(as(coordinator)).contentType(JSON).content(booking(first, start.plusSeconds(60), "DEMO-B")))
+                .andExpect(status().isConflict());
+        mvc.perform(post(VISITS).with(as(coordinator)).contentType(JSON).content(booking(second, start.minusSeconds(60), "DEMO-A")))
+                .andExpect(status().isConflict());
+        mvc.perform(post(VISITS).with(as(coordinator)).contentType(JSON).content(booking(first, start.plusSeconds(1800), "DEMO-B")))
+                .andExpect(status().isCreated());
+        mvc.perform(post(VISITS).with(as(coordinator)).contentType(JSON).content(booking(first, Instant.EPOCH, "DEMO-B")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void coordinatorCannotRegisterDoctors() throws Exception {
+        mvc.perform(post(API + "admin/doctors").with(as(coordinator)).contentType(JSON).content("{}"))
+                .andExpect(status().isForbidden());
+    }
 }
