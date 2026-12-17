@@ -1,6 +1,6 @@
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 
-export function renderLogin(root: HTMLElement): void {
+export function renderLogin(root: HTMLElement, signal?: AbortSignal): void {
   root.innerHTML = `
     <main class="auth-screen">
       <section class="auth-card" aria-labelledby="login-title">
@@ -48,12 +48,11 @@ export function renderLogin(root: HTMLElement): void {
     submit.disabled = true;
     submit.textContent = 'Signing in…';
     try {
-      await api.login(email, password);
-      if (window.location.hash === '#dashboard') window.dispatchEvent(new Event('hashchange'));
-      else window.location.hash = '#dashboard';
+      await api.login(email, password, signal);
+      if (signal?.aborted) return;
+      window.dispatchEvent(new Event('hashchange'));
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Sign in failed';
-      error.textContent = message.startsWith('401')
+      error.textContent = cause instanceof ApiError && cause.status === 401
         ? 'Those details do not match an active account.'
         : 'We could not sign you in. Check the service connection and try again.';
     } finally {
