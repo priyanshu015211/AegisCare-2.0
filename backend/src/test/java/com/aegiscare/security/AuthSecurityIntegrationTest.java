@@ -94,6 +94,30 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
+    void healthIsPublicAfterBootstrapCompletes() throws Exception {
+        mvc.perform(get("/api/v1/system/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"))
+                .andExpect(jsonPath("$.storage.connected").value(true));
+    }
+
+    @Test
+    void preflightAcceptsOnlyConfiguredOrigins() throws Exception {
+        for (String origin : java.util.List.of("http://localhost:5173", "http://127.0.0.1:5173")) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                            .options("/api/v1/emergency/reviews/test")
+                            .header("Origin", origin).header("Access-Control-Request-Method", "PATCH"))
+                    .andExpect(status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                            .header().string("Access-Control-Allow-Origin", origin));
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .options("/api/v1/emergency/reviews/test")
+                        .header("Origin", "https://unlisted.example").header("Access-Control-Request-Method", "PATCH"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void protectedWorkspaceRequiresAuthentication() throws Exception {
         mvc.perform(get("/api/v1/dashboard/summary"))
                 .andExpect(status().isUnauthorized());

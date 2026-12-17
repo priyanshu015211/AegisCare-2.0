@@ -2,7 +2,9 @@
 
 Java 21 / Spring Boot REST API for hospital operations, triage recording and care coordination.
 
-## Phase 1 foundation
+See the [workflow and API guide](../docs/WORKFLOWS.md) for reviews, scheduling, occupancy edits and access rules.
+
+## Foundation
 
 - Stateless JWT bearer authentication (`POST /api/v1/auth/login`).
 - Roles: `ADMIN`, `CLINICIAN`, `COORDINATOR`.
@@ -142,7 +144,7 @@ Supported roles: `ADMIN`, `CLINICIAN`, `COORDINATOR`. Clinical and coordination 
 - The storage initializer selects the MySQL-specific Flyway location for `jdbc:mysql:` connections.
 - MySQL uses `DATETIME(6)` for `Instant` fields and Hibernate JDBC time zone is set to UTC.
 - Flyway owns schema evolution; `spring.jpa.hibernate.ddl-auto=validate` prevents Hibernate from silently changing the schema.
-- A new, empty MySQL database runs V1 then V2. MySQL baselining is disabled so the migration chain cannot be applied blindly to an unknown pre-existing schema.
+- A new, empty MySQL database runs V1, V2 and V3. MySQL baselining is disabled so the migration chain cannot be applied blindly to an unknown pre-existing schema.
 
 This is a new MySQL database target. Existing PostgreSQL/H2 data is not automatically converted. Plan and test a separate export/transform/import if historical records must be retained.
 
@@ -169,4 +171,4 @@ Set the Vercel frontend variable `VITE_API_BASE_URL` to the Render API origin (n
 
 ## Health check
 
-`GET /api/v1/system/health` is public and checks the live database connection. It reports `status: degraded` and `storage.connected: false` when the database query fails. In MySQL production mode, the storage mode is reported as `mysql`.
+`GET /api/v1/system/health` is public and checks the live database connection. It returns HTTP 503 until initialization finishes. It reports HTTP 503 with `status: degraded` and `storage.connected: false` when the database query fails. In MySQL production mode, the storage mode is reported as `mysql`.

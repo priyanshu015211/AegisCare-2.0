@@ -47,7 +47,7 @@ public class VoiceController {
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("error", e.getMessage()));
         } catch (IOException e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Could not read uploaded audio: " + e.getMessage()));
+                    .body(Map.of("error", "Could not read uploaded audio."));
         }
     }
 

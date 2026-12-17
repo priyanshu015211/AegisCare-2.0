@@ -14,18 +14,21 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'triage', label: 'Patient triage', glyph: '✚', group: 'Workspace' },
   { id: 'emergency', label: 'Emergency center', glyph: '⌁', group: 'Workspace' },
   { id: 'coordination', label: 'Coordination', glyph: '◇', group: 'Workspace' },
+  { id: 'admin', label: 'Administration', glyph: '⚙', group: 'Workspace' },
   { id: 'analytics', label: 'Analytics', glyph: '▥', group: 'Insights' },
 ];
 
-export function renderShell(root: HTMLElement, activeId: string, user: AuthUser): HTMLElement {
+export function renderShell(root: HTMLElement, activeId: string, user: AuthUser, signal: AbortSignal): HTMLElement {
   root.innerHTML = '';
   const layout = document.createElement('div');
   layout.className = 'app-layout';
-  layout.appendChild(buildSidebar(activeId, user));
+  const sidebar = buildSidebar(activeId, user);
+  sidebar.id = 'workspace-sidebar';
+  layout.appendChild(sidebar);
 
   const main = document.createElement('div');
   main.className = 'app-main';
-  main.appendChild(buildTopbar(activeId));
+  main.appendChild(buildTopbar(activeId, signal));
   const content = document.createElement('main');
   content.id = 'page-content';
   content.className = 'page-content';
@@ -33,6 +36,26 @@ export function renderShell(root: HTMLElement, activeId: string, user: AuthUser)
   layout.appendChild(main);
   root.appendChild(layout);
 
+  const menu = root.querySelector<HTMLButtonElement>('#mobile-menu')!;
+  const narrow = window.matchMedia('(max-width: 760px)');
+  function setMenu(open: boolean) {
+    document.body.classList.toggle('nav-open', open);
+    menu.setAttribute('aria-expanded', String(open));
+    sidebar.inert = narrow.matches && !open;
+    main.inert = open;
+    if (open) sidebar.querySelector<HTMLAnchorElement>('a.active')?.focus();
+  }
+  setMenu(false);
+  narrow.addEventListener('change', () => setMenu(false), { signal });
+  menu.addEventListener('click', () => setMenu(true));
+  sidebar.addEventListener('click', () => setMenu(false));
+  document.addEventListener('pointerdown', event => {
+    if (main.inert && !sidebar.contains(event.target as Node)) setMenu(false);
+  }, { signal });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && main.inert) { setMenu(false); menu.focus(); }
+  }, { signal });
+  signal.addEventListener('abort', () => setMenu(false), { once: true });
   const signOut = root.querySelector<HTMLButtonElement>('#sign-out');
   signOut?.addEventListener('click', () => {
     api.logout();
@@ -44,9 +67,8 @@ export function renderShell(root: HTMLElement, activeId: string, user: AuthUser)
 function buildSidebar(activeId: string, user: AuthUser): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'app-sidebar';
-  const visibleItems = user.role === 'COORDINATOR'
-    ? NAV_ITEMS.filter(item => item.id !== 'triage')
-    : NAV_ITEMS;
+  const visibleItems = NAV_ITEMS.filter(item =>
+    (item.id !== 'triage' || user.role !== 'COORDINATOR') && (item.id !== 'admin' || user.role === 'ADMIN'));
   const roleLabel = user.role === 'ADMIN' ? 'Administrator'
     : user.role === 'CLINICIAN' ? 'Clinician' : 'Care coordinator';
   const initials = user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
@@ -55,7 +77,7 @@ function buildSidebar(activeId: string, user: AuthUser): HTMLElement {
       <span class="brand-mark">A</span>
       <span class="brand-copy"><strong>AegisCare</strong><small>Care operations</small></span>
     </a>
-    <div class="sidebar-context"><span class="context-dot"></span> HEALTH NETWORK</div>
+    <div class="sidebar-context"><span class="context-dot"></span> ${user.role === 'ADMIN' ? 'HEALTH NETWORK' : 'ASSIGNED FACILITY'}</div>
     <nav class="sidebar-nav" aria-label="Main navigation">
       ${(['Workspace', 'Insights'] as const).map(group => `
         <div class="nav-group">
@@ -78,13 +100,13 @@ function buildSidebar(activeId: string, user: AuthUser): HTMLElement {
   return aside;
 }
 
-function buildTopbar(activeId: string): HTMLElement {
+function buildTopbar(activeId: string, signal: AbortSignal): HTMLElement {
   const bar = document.createElement('header');
   bar.className = 'app-topbar';
   const title = NAV_ITEMS.find(item => item.id === activeId)?.label ?? 'Overview';
   bar.innerHTML = `
     <div class="topbar-left">
-      <button type="button" class="mobile-menu" id="mobile-menu" aria-label="Toggle navigation">☰</button>
+      <button type="button" class="mobile-menu" id="mobile-menu" aria-label="Open navigation" aria-controls="workspace-sidebar">☰</button>
       <div class="breadcrumb"><span>Workspace</span><span class="breadcrumb-separator">/</span><strong>${escapeHtml(title)}</strong></div>
     </div>
     <div class="topbar-right">
@@ -92,14 +114,13 @@ function buildTopbar(activeId: string): HTMLElement {
       <div id="storage-indicator" class="storage-pill"><span class="status-dot"></span><span>Checking connection</span></div>
     </div>
   `;
-  const menuButton = bar.querySelector<HTMLButtonElement>('#mobile-menu');
-  menuButton?.addEventListener('click', () => document.body.classList.toggle('nav-open'));
   const clock = bar.querySelector<HTMLElement>('#local-clock');
   const updateClock = () => {
     if (clock) clock.textContent = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date());
   };
   updateClock();
-  window.setInterval(updateClock, 30_000);
+  const timer = window.setInterval(updateClock, 30_000);
+  signal.addEventListener('abort', () => window.clearInterval(timer), { once: true });
   const storage = bar.querySelector<HTMLElement>('#storage-indicator');
   if (storage) void loadStorageStatus(storage);
   return bar;
@@ -108,6 +129,7 @@ function buildTopbar(activeId: string): HTMLElement {
 async function loadStorageStatus(el: HTMLElement) {
   try {
     const health = await api.get<HealthResponse>('/system/health');
+    if (!health.storage.connected) throw new Error('Database unavailable');
     const isMysql = health.storage.mode === 'mysql' && health.storage.connected;
     el.classList.toggle('is-connected', isMysql);
     el.classList.toggle('is-fallback', !isMysql);

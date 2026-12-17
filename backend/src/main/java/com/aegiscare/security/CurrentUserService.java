@@ -36,6 +36,11 @@ public class CurrentUserService {
     public List<String> roles() { return List.of(account().getRole().name()); }
     public boolean isAdmin() { return account().getRole() == UserRole.ADMIN; }
 
+    /** A null query scope means network-wide access and is reserved for administrators. */
+    public String hospitalScope() {
+        return isAdmin() ? null : requireHospitalId();
+    }
+
     public String requireHospitalId() {
         String hospitalId = hospitalId();
         if (hospitalId == null || hospitalId.isBlank()) {

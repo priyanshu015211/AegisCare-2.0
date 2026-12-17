@@ -6,6 +6,7 @@ import com.aegiscare.security.CurrentUserService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.data.domain.Pageable;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -24,9 +25,7 @@ public class EmergencyController {
 
     @GetMapping("/high-risk")
     public List<Map<String, Object>> highRisk() {
-        List<TriageSession> sessions = currentUser.isAdmin()
-                ? sessionRepository.findTop10ByRiskScoreGreaterThanEqualOrderByRiskScoreDesc(70)
-                : sessionRepository.findTop10ByHospitalIdAndRiskScoreGreaterThanEqualOrderByRiskScoreDesc(currentUser.requireHospitalId(), 70);
+        List<TriageSession> sessions = sessionRepository.openReviews(currentUser.hospitalScope(), Pageable.unpaged());
         return sessions.stream().map(s -> Map.<String, Object>of(
                 "patient_id", s.getPatientCode() == null ? "" : s.getPatientCode(),
                 "risk_score", s.getRiskScore() == null ? 0 : s.getRiskScore(),
@@ -36,6 +35,7 @@ public class EmergencyController {
     }
 
     private String statusLabel(TriageSession session) {
+        if ("acknowledged".equals(session.getStatus())) return "Acknowledged";
         if ("critical".equals(session.getSeverity())) return "Critical";
         if (Boolean.TRUE.equals(session.getEscalationNeeded())) return "Escalated";
         return "Under Review";

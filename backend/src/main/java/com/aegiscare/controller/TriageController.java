@@ -1,6 +1,5 @@
 package com.aegiscare.controller;
 
-import com.aegiscare.entity.Hospital;
 import com.aegiscare.entity.Patient;
 import com.aegiscare.entity.TriageSession;
 import com.aegiscare.repository.HospitalRepository;
@@ -18,6 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
+import java.util.HashSet;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -67,6 +68,8 @@ public class TriageController {
         }
 
         List<String> symptoms = request.symptoms().stream().map(String::trim).filter(s -> !s.isBlank()).toList();
+        var seen = new HashSet<String>();
+        symptoms = symptoms.stream().filter(s -> seen.add(s.toLowerCase(Locale.ROOT))).toList();
         if (symptoms.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At least one symptom is required");
         RiskScoringService.RiskResult result = riskScoringService.assess(symptoms, request.duration());
 
@@ -103,15 +106,27 @@ public class TriageController {
     }
 
     private String resolveHospitalId(String requestedHospitalId) {
-        if (!currentUser.isAdmin()) return currentUser.requireHospitalId();
+        String scope = currentUser.hospitalScope();
+        if (scope != null) {
+            if (requestedHospitalId != null && !requestedHospitalId.isBlank() && !scope.equals(requestedHospitalId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Use your assigned hospital");
+            }
+            return scope;
+        }
         if (requestedHospitalId != null && !requestedHospitalId.isBlank()) {
             if (!hospitalRepository.existsById(requestedHospitalId)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected hospital does not exist");
             }
             return requestedHospitalId;
         }
-        return hospitalRepository.findAll().stream().findFirst().map(Hospital::getId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Create a hospital before recording a triage session"));
+        var choices = hospitalRepository.findAll(org.springframework.data.domain.PageRequest.of(0, 2));
+        if (choices.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Create a hospital before recording a triage session");
+        }
+        if (choices.getNumberOfElements() > 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a hospital for this assessment");
+        }
+        return choices.getContent().getFirst().getId();
     }
 
     private Map<String, Object> toMap(TriageSession session) {

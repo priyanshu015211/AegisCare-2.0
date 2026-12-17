@@ -1,79 +1,83 @@
 import './styles/main.css';
+import './styles/workspace.css';
 import { renderShell } from './components/shell';
 import { renderDashboard } from './pages/dashboard';
 import { renderTriage } from './pages/triage';
 import { renderEmergency } from './pages/emergency';
 import { renderCoordination } from './pages/coordination';
 import { renderAnalytics } from './pages/analytics';
+import { renderAdmin } from './pages/admin';
 import { renderLanding } from './pages/landing';
-import { api, clearSession, getAccessToken, type AuthUser } from './api/client';
+import { api, getAccessToken, type AuthUser } from './api/client';
 import { renderLogin } from './pages/login';
 
-const routes: Record<string, (el: HTMLElement) => void | Promise<void>> = {
+type Page = (el: HTMLElement, user: AuthUser, signal: AbortSignal) => void | Promise<void>;
+const routes: Record<string, Page> = {
   dashboard: renderDashboard,
   triage: renderTriage,
   emergency: renderEmergency,
   coordination: renderCoordination,
   analytics: renderAnalytics,
+  admin: renderAdmin,
 };
 
-const root: HTMLElement = (() => {
-  const element = document.getElementById('app');
-
-  if (!element) {
-    throw new Error('AegisCare application root was not found');
-  }
-
-  return element;
-})();let navigationSequence = 0;
-
-function currentRoute(): string {
-  const hash = window.location.hash.replace('#', '');
-  return routes[hash] ? hash : 'home';
-}
+const root = document.querySelector<HTMLElement>('#app')!;
+let page = new AbortController();
 
 async function navigate(): Promise<void> {
-  const sequence = ++navigationSequence;
-  const requestedHash = window.location.hash.replace('#', '');
-  if (requestedHash && !routes[requestedHash] && document.getElementById(requestedHash)) return;
-  let routeId = currentRoute();
-
-  if (routeId === 'home') {
+  const id = location.hash.slice(1);
+  page.abort();
+  page = new AbortController();
+  const { signal } = page;
+  document.body.classList.remove('nav-open');
+  if (!Object.hasOwn(routes, id)) {
     document.title = 'AegisCare — Care, connected.';
     renderLanding(root);
-    if (requestedHash && requestedHash !== 'home') document.getElementById(requestedHash)?.scrollIntoView();
+    const section = document.getElementById(id);
+    if (section && id !== 'home') section.scrollIntoView();
     else window.scrollTo(0, 0);
     return;
   }
 
+  window.scrollTo(0, 0);
   if (!getAccessToken()) {
     document.title = 'AegisCare — Care team sign in';
-    renderLogin(root);
+    renderLogin(root, signal);
     return;
   }
 
+  // Remove the previous workspace before waiting for the identity check.
+  root.querySelector('#page-content')?.replaceChildren();
   let user: AuthUser;
   try {
-    user = await api.get<AuthUser>('/auth/me');
+    user = await api.get<AuthUser>('/auth/me', signal);
   } catch {
-    if (sequence !== navigationSequence) return;
-    clearSession();
-    document.title = 'AegisCare — Care team sign in';
-    renderLogin(root);
+    if (signal.aborted) return;
+    root.innerHTML = `<main class="panel m-6" role="alert">
+      <h1>Unable to verify your session</h1>
+      <p class="my-4">Check your connection and try again.</p>
+      <button class="button-primary" id="retry">Retry</button>
+      <button class="button-secondary" id="logout">Sign out</button></main>`;
+    root.querySelector('#retry')?.addEventListener('click', navigate);
+    root.querySelector('#logout')?.addEventListener('click', () => { api.logout(); void navigate(); });
     return;
   }
-  if (sequence !== navigationSequence) return;
-
-  if (user.role === 'COORDINATOR' && routeId === 'triage') {
-    window.location.hash = '#dashboard';
+  if (signal.aborted) return;
+  if ((id === 'triage' && user.role === 'COORDINATOR') || (id === 'admin' && user.role !== 'ADMIN')) {
+    location.replace('#dashboard');
     return;
   }
-
-  document.title = `AegisCare — ${routeId[0].toUpperCase()}${routeId.slice(1)}`;
-  const content = renderShell(root, routeId, user);
-  await routes[routeId](content);
+  document.title = `AegisCare — ${id[0].toUpperCase()}${id.slice(1)}`;
+  const content = renderShell(root, id, user, signal);
+  content.tabIndex = -1;
+  content.focus({ preventScroll: true });
+  await routes[id](content, user, signal);
 }
 
-window.addEventListener('hashchange', () => { void navigate(); });
-window.addEventListener('aegiscare:auth-expired', () => { void navigate(); });
+window.addEventListener('hashchange', navigate);
+window.addEventListener('aegiscare:auth-expired', navigate);
+window.addEventListener('pageshow', event => { if (event.persisted) void navigate(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && root.querySelector('.app-layout') && !getAccessToken()) void navigate();
+});
 void navigate();

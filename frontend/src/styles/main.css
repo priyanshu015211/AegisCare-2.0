@@ -926,3 +926,16 @@
   .auth-aside-copy { margin: 0 0 30px; }
   .auth-aside-copy h2 { font-size: 34px; }
 }
+
+.app-sidebar { overflow-y: auto; }
+.profile-copy { overflow-wrap: anywhere; }
+.profile-menu, .mobile-menu { min-width: 36px; min-height: 40px; cursor: pointer; }
+button:not(:disabled), select { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+:where(a, button, summary):focus-visible { outline: 3px solid #53b6b2; outline-offset: 3px; }
+#page-content:focus { outline: none; }
+@media (max-width: 530px) {
+  .breadcrumb > span { display: none; }
+  .app-topbar { gap: 6px; }
+  .topbar-left { gap: 5px; }
+}
