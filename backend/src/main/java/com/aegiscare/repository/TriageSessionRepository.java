@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.time.Instant;
 
 public interface TriageSessionRepository extends JpaRepository<TriageSession, String> {
     String SCOPE = " from TriageSession s where (:scope is null or s.hospitalId = :scope) ";
@@ -15,7 +16,6 @@ public interface TriageSessionRepository extends JpaRepository<TriageSession, St
 
     List<TriageSession> findTop25ByOrderByStartedAtDesc();
     List<TriageSession> findTop25ByHospitalIdOrderByStartedAtDesc(String hospitalId);
-    List<TriageSession> findByHospitalId(String hospitalId);
 
     interface SeverityTotal {
         String getLevel();
@@ -30,4 +30,8 @@ public interface TriageSessionRepository extends JpaRepository<TriageSession, St
 
     @Query("select s" + OPEN + "order by s.riskScore desc, s.startedAt asc, s.id asc")
     List<TriageSession> openReviews(@Param("scope") String scope, Pageable page);
+
+    @Query("select s.startedAt" + SCOPE + "and s.startedAt between :start and :end")
+    List<Instant> startsInWindow(@Param("scope") String scope,
+                                 @Param("start") Instant start, @Param("end") Instant end);
 }
