@@ -1,80 +1,98 @@
 import { api, type CoordinationSummary, type QueueItem, type Doctor } from '../api/client';
-import { statTile, panelHeader } from '../components/ui';
+import { statTile, panelHeader, escapeHtml } from '../components/ui';
+import { heading, pager, showError, dateTime, refreshButton, notice, type PageResult } from '../components/workspace';
 
-export async function renderCoordination(container: HTMLElement) {
-  container.innerHTML = `<div class="text-sm text-ink-soft font-mono">Loading coordination dashboard&hellip;</div>`;
-
-  try {
-    const [summary, queue, doctors] = await Promise.all([
-      api.get<CoordinationSummary>('/coordination/summary'),
-      api.get<QueueItem[]>('/coordination/queue'),
-      api.get<Doctor[]>('/coordination/doctors'),
-    ]);
-    container.innerHTML = buildView(summary, queue, doctors);
-  } catch (e) {
-    container.innerHTML = `<div class="panel p-6 text-severity-critical text-sm">Failed to load coordination data: ${(e as Error).message}</div>`;
-  }
+interface Visit {
+  id: string;
+  scheduledAt: string;
+  patientCode: string;
+  doctorName: string | null;
+  hospital: string | null;
+  appointmentType: string;
+  status: 'pending' | 'confirmed';
 }
 
-function buildView(summary: CoordinationSummary, queue: QueueItem[], doctors: Doctor[]): string {
-  const queueRows = queue
-    .map(
-      (q) => `
-      <tr class="border-t border-line">
-        <td class="py-2.5 pr-4 font-mono text-sm">${q.patient_id}</td>
-        <td class="py-2.5 pr-4 font-mono text-sm">${q.risk_score}</td>
-        <td class="py-2.5 text-sm">${q.action}</td>
-      </tr>`
-    )
-    .join('');
-
-  const doctorRows = doctors
-    .map((d) => {
-      const dotColor =
-        d.status === 'available' ? 'bg-severity-low' : d.status === 'busy' ? 'bg-severity-medium' : 'bg-line-strong';
-      return `
-      <div class="flex items-center justify-between py-2 border-t border-line first:border-t-0">
-        <div>
-          <div class="text-sm font-medium">${d.full_name}</div>
-          <div class="text-xs text-ink-soft">${d.specialty}</div>
-        </div>
-        <div class="flex items-center gap-1.5 text-xs font-mono text-ink-soft">
-          <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>${d.status}
-        </div>
-      </div>`;
-    })
-    .join('');
-
-  return `
-    <div class="space-y-6">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        ${statTile('Active Emergencies', `${summary.active_emergencies}`)}
-        ${statTile('Pending Appointments', `${summary.pending_appointments}`)}
-        ${statTile('Doctors Available', `${summary.doctors_available}/${summary.doctors_total}`)}
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="lg:col-span-2 panel p-5">
-          ${panelHeader('High Priority Queue', 'Cases suggested for immediate coordination action')}
-          <table class="w-full text-left">
-            <thead>
-              <tr class="text-[11px] uppercase tracking-wide text-ink-soft font-mono">
-                <th class="pb-2 font-normal">Patient</th>
-                <th class="pb-2 font-normal">Risk</th>
-                <th class="pb-2 font-normal">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${queueRows || `<tr><td colspan="3" class="py-6 text-center text-ink-soft text-sm">Queue is empty.</td></tr>`}
-            </tbody>
-          </table>
-        </div>
-
-        <div class="panel p-5">
-          ${panelHeader('Care Team Status')}
-          <div>${doctorRows}</div>
-        </div>
-      </div>
+function visitCard(visit: Visit, index: number) {
+  const pending = visit.status === 'pending';
+  return `<article>
+    <div>
+      <div class="work-line"><strong>${escapeHtml(visit.patientCode)}</strong><span class="tag">${pending ? 'Pending' : 'Confirmed'}</span></div>
+      <small>${dateTime(visit.scheduledAt)} · ${escapeHtml(visit.appointmentType?.replace('_', ' '))}</small>
+      <small>${escapeHtml(visit.doctorName ?? 'No doctor assigned')} · ${escapeHtml(visit.hospital ?? 'Unassigned')}</small>
     </div>
-  `;
+    <div class="action-bar">
+      <button class="button-secondary danger" data-index="${index}" data-action="cancelled">Cancel</button>
+      <button class="button-primary" data-index="${index}" data-action="${pending ? 'confirmed' : 'completed'}">
+        ${pending ? 'Confirm' : 'Complete'}</button>
+    </div>
+  </article>`;
+}
+
+export async function renderCoordination(container: HTMLElement) {
+  let page = 0;
+  const path = '/coordination/appointments';
+  async function load(message = '') {
+    container.innerHTML = '<div class="page-loading" role="status">Loading coordination…</div>';
+    try {
+      const [summary, queue, doctors, visits] = await Promise.all([
+        api.get<CoordinationSummary>('/coordination/summary'),
+        api.get<QueueItem[]>('/coordination/queue'),
+        api.get<Doctor[]>('/coordination/doctors'),
+        api.get<PageResult<Visit>>(`${path}?page=${page}`),
+      ]);
+      if (!visits.items.length && page > 0) { page = Math.max(0, visits.pages - 1); await load(message); return; }
+      container.innerHTML = heading('Coordination', 'Manage upcoming visits and check team availability.', refreshButton) + `
+        <div id="feedback"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+          ${statTile('Open reviews', String(summary.active_emergencies), 'Emergency center')}
+          ${statTile('Pending appointments', String(summary.pending_appointments), 'Awaiting confirmation')}
+          ${statTile('Doctors available', `${summary.doctors_available}/${summary.doctors_total}`, 'Recorded availability')}
+        </div>
+        <div class="work-split">
+          <div class="work-stack">
+            <section class="panel">
+              ${panelHeader('Appointment schedule', `${visits.total} active visits · Local time`)}
+              <div class="work-list">${visits.items.map(visitCard).join('') || '<p class="hint">No active appointments.</p>'}</div>
+              ${pager(page, visits)}
+            </section>
+            <section class="panel">
+              ${panelHeader('Review queue', 'Up to ten open assessments, sorted by score')}
+              <div class="work-list">${queue.map(item => `<article>
+                <strong>${escapeHtml(item.patient_id)} · ${Number(item.risk_score)}/100</strong>
+                <span class="tag">${escapeHtml(item.action)}</span></article>`).join('') || '<p class="hint">No open reviews.</p>'}</div>
+              <a class="text-link" href="#emergency">View emergency center →</a>
+            </section>
+          </div>
+          <section class="panel">
+            ${panelHeader('Care team', 'Doctor availability at the last refresh')}
+            <div class="work-list">${doctors.map(doctor => `<article>
+              <div><strong>${escapeHtml(doctor.full_name)}</strong><small>${escapeHtml(doctor.specialty)}</small></div>
+              <span class="tag">${escapeHtml(doctor.status)}</span></article>`).join('') || '<p class="hint">No doctors listed.</p>'}</div>
+          </section>
+        </div>`;
+      const feedback = container.querySelector<HTMLElement>('#feedback')!;
+      if (message) notice(feedback, message);
+      container.querySelector<HTMLButtonElement>('#refresh')!.onclick = () => void load();
+      container.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(button => {
+        button.onclick = () => { page += Number(button.dataset.step); void load(); };
+      });
+      container.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button => {
+        button.onclick = async () => {
+          const visit = visits.items[Number(button.dataset.index)];
+          const status = button.dataset.action;
+          if (!window.confirm(`${button.textContent?.trim()} the visit for ${visit.patientCode} on ${dateTime(visit.scheduledAt)}?`)) return;
+          const buttons = container.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+          buttons.forEach(b => { b.disabled = true; });
+          try {
+            await api.patch(`${path}/${encodeURIComponent(visit.id)}`, { previous: visit.status, status });
+            await load(`Appointment ${status} for ${visit.patientCode}.`);
+          } catch (cause) {
+            showError(feedback, cause, load);
+            buttons.forEach(b => { b.disabled = false; });
+          }
+        };
+      });
+    } catch (cause) { showError(container, cause, load); }
+  }
+  await load();
 }
