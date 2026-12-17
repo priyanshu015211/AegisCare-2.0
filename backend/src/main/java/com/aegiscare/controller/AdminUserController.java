@@ -4,6 +4,8 @@ import com.aegiscare.entity.UserAccount;
 import com.aegiscare.repository.HospitalRepository;
 import com.aegiscare.repository.UserAccountRepository;
 import com.aegiscare.security.UserRole;
+import com.aegiscare.security.CurrentUserService;
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -21,9 +23,11 @@ public class AdminUserController {
     private final UserAccountRepository accounts;
     private final HospitalRepository hospitals;
     private final PasswordEncoder passwordEncoder;
+    private final CurrentUserService user;
 
     public AdminUserController(UserAccountRepository accounts, HospitalRepository hospitals,
-                               PasswordEncoder passwordEncoder) {
+                               PasswordEncoder passwordEncoder, CurrentUserService user) {
+        this.user = user;
         this.accounts = accounts;
         this.hospitals = hospitals;
         this.passwordEncoder = passwordEncoder;
@@ -73,11 +77,15 @@ public class AdminUserController {
     }
 
     @PatchMapping("/{id}/disable")
+    @Transactional
     public UserSummary disable(@PathVariable String id) {
+        if (user.userId().equals(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot disable your own account");
+        }
         UserAccount account = accounts.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
-        if (account.getRole() == UserRole.ADMIN && accounts.findAll().stream()
-                .filter(UserAccount::isEnabled).filter(a -> a.getRole() == UserRole.ADMIN).count() <= 1) {
+        if (account.getRole() == UserRole.ADMIN && account.isEnabled()
+                && accounts.findByRoleAndEnabledTrueOrderById(UserRole.ADMIN).size() <= 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The last active administrator cannot be disabled");
         }
         account.setEnabled(false);
