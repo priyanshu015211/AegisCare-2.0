@@ -119,6 +119,8 @@ export interface HealthResponse {
 export interface DashboardSummary {
   hospital_load_pct: number;
   hospitals_tracked: number;
+  available_beds: number;
+  priority_cases: Array<{ patient_id: string; risk_score: number; severity: string }>;
   active_emergencies: number;
   total_sessions: number;
   risk_distribution: Record<string, number>;

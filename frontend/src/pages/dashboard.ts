@@ -1,17 +1,17 @@
-import { api, type DashboardSummary } from '../api/client';
+import { api, type AuthUser, type DashboardSummary } from '../api/client';
 import { statTile, panelHeader, severityBadge, severityColor, escapeHtml } from '../components/ui';
 import { donutChart } from '../components/charts';
 
-export async function renderDashboard(container: HTMLElement) {
+export async function renderDashboard(container: HTMLElement, user: AuthUser) {
   container.innerHTML = `
     <div class="page-loading"><span class="loading-spinner"></span> Loading network overview</div>
   `;
 
   try {
     const data = await api.get<DashboardSummary>('/dashboard/summary');
-    container.innerHTML = buildView(data);
+    container.innerHTML = buildView(data, user.role !== 'COORDINATOR');
     container.querySelector('#refresh-overview')?.addEventListener('click', () => {
-      void renderDashboard(container);
+      void renderDashboard(container, user);
     });
   } catch (e) {
     container.innerHTML = `
@@ -22,7 +22,7 @@ export async function renderDashboard(container: HTMLElement) {
         <button id="retry-overview" class="button-secondary" type="button">Try again</button></div>
       </section>`;
     container.querySelector('#retry-overview')?.addEventListener('click', () => {
-      void renderDashboard(container);
+      void renderDashboard(container, user);
     });
   }
 }
@@ -34,7 +34,7 @@ function greeting(): string {
   return 'Good evening';
 }
 
-function buildView(data: DashboardSummary): string {
+function buildView(data: DashboardSummary, canTriage: boolean): string {
   const distribution = Object.entries(data.risk_distribution ?? {});
   const totalCases = distribution.reduce((sum, [, value]) => sum + value, 0);
   const donutData = distribution.map(([label, value]) => ({
@@ -64,9 +64,7 @@ function buildView(data: DashboardSummary): string {
     `;
   }).join('');
 
-  const priorityCases = [...activity]
-    .sort((a, b) => Number(b.risk_score) - Number(a.risk_score))
-    .slice(0, 3);
+  const priorityCases = data.priority_cases;
   const priorityRows = priorityCases.map((item, index) => `
     <a class="priority-row" href="#emergency">
       <span class="priority-rank">${String(index + 1).padStart(2, '0')}</span>
@@ -92,7 +90,8 @@ function buildView(data: DashboardSummary): string {
           <h1>${greeting()}, <span>Operations team.</span></h1>
           <p class="hero-description">A focused view of patient flow, facility capacity and the cases that need attention.</p>
           <div class="hero-actions">
-            <a class="button-primary" href="#triage"><span aria-hidden="true">＋</span> Start new triage</a>
+            ${canTriage ? '<a class="button-primary" href="#triage">＋ Start new triage</a>'
+              : '<a class="button-primary" href="#coordination">Manage appointments</a>'}
             <button id="refresh-overview" class="button-hero-secondary" type="button"><span aria-hidden="true">↻</span> Refresh overview</button>
           </div>
         </div>
@@ -107,7 +106,7 @@ function buildView(data: DashboardSummary): string {
           </div>
           <div class="hero-status-divider"></div>
           <div class="hero-status-foot">
-            <span>Average occupancy</span>
+            <span>Bed occupancy</span>
             <strong>${safeLoad}%</strong>
           </div>
           <div class="hero-status-track"><span style="width:${safeLoad}%"></span></div>
@@ -116,16 +115,16 @@ function buildView(data: DashboardSummary): string {
       </section>
 
       <section class="metrics-grid metrics-grid-v2" aria-label="Network metrics">
-        ${statTile('Active emergencies', `${data.active_emergencies}`, 'Cases escalated or marked critical', '＋')}
+        ${statTile('Open reviews', `${data.active_emergencies}`, 'Unresolved cases in the emergency center', '＋')}
         ${statTile('Triage sessions', `${data.total_sessions}`, 'Recorded assessments', '◷')}
-        ${statTile('Classified cases', `${totalCases}`, 'Across all risk levels', '◈')}
-        ${statTile('Hospital capacity', `${safeLoad}%`, `${data.hospitals_tracked} facilities reporting`, '▤')}
+        ${statTile('Available beds', `${data.available_beds}`, 'Reported beds less occupied beds', '◈')}
+        ${statTile('Bed occupancy', `${safeLoad}%`, `${data.hospitals_tracked} facilities reporting`, '▤')}
       </section>
 
       <section class="attention-strip" aria-label="Priority overview">
         <div class="attention-icon">!</div>
         <div class="attention-copy">
-          <strong>${Number(data.active_emergencies) > 0 ? `${data.active_emergencies} active emergencies require operational attention` : 'No active emergencies reported'}</strong>
+          <strong>${Number(data.active_emergencies) > 0 ? `${data.active_emergencies} open for review` : 'No open reviews'}</strong>
           <span>Review escalation status and coordinate with the relevant facility.</span>
         </div>
         <a href="#emergency">Review emergency center <span aria-hidden="true">→</span></a>
@@ -143,14 +142,14 @@ function buildView(data: DashboardSummary): string {
 
         <article class="panel priority-panel">
           <div class="panel-heading">
-            <div><h2>Highest-risk recent assessments</h2><p>Prioritize review using recorded risk scores</p></div>
+            <div><h2>Open reviews</h2><p>Highest recorded scores in the queue</p></div>
             <span class="panel-heading-tag">TOP 3</span>
           </div>
           <div class="priority-list">
-            ${priorityRows || '<p class="empty-copy priority-empty">No recent assessments are available.</p>'}
+            ${priorityRows || '<p class="empty-copy priority-empty">The review queue is empty.</p>'}
           </div>
           <div class="priority-note"><span class="footnote-mark">i</span> Sorted by score. Clinical review is required before action.</div>
-          <a href="#triage" class="text-link">Open patient triage <span>→</span></a>
+          <a href="#emergency" class="text-link">See all reviews <span>→</span></a>
         </article>
       </section>
 

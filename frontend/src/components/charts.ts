@@ -1,3 +1,5 @@
+import { escapeHtml } from './ui';
+
 export function barChart(
   data: Array<{ label: string; value: number }>,
   opts: { width?: number; height?: number; color?: string } = {}
@@ -18,10 +20,10 @@ export function barChart(
       const w = barW * 0.6;
       return `
         <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" opacity="0.85">
-          <title>${d.label}: ${d.value}</title>
+          <title>${escapeHtml(d.label)}: ${Number(d.value)}</title>
         </rect>
-        <text x="${x + w / 2}" y="${height - 8}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink-soft)">${d.label}</text>
-        <text x="${x + w / 2}" y="${y - 4}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink)">${d.value}</text>
+        <text x="${x + w / 2}" y="${height - 8}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink-soft)">${escapeHtml(d.label)}</text>
+        <text x="${x + w / 2}" y="${y - 4}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink)">${Number(d.value)}</text>
       `;
     })
     .join('');
@@ -61,8 +63,8 @@ export function lineChart(
   const dots = points
     .map(
       (p) =>
-        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="${color}"><title>${p.label}: ${p.value}</title></circle>
-         <text x="${p.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink-soft)">${p.label}</text>`
+        `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="${color}"><title>${escapeHtml(p.label)}: ${Number(p.value)}</title></circle>
+         <text x="${p.x.toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" font-family="var(--font-mono)" fill="var(--color-ink-soft)">${escapeHtml(p.label)}</text>`
     )
     .join('');
 
@@ -83,18 +85,18 @@ export function donutChart(
   const r = size / 2 - thickness / 2;
   const cx = size / 2;
   const cy = size / 2;
-  const total = data.reduce((s, d) => s + d.value, 0) || 1;
+  const total = data.reduce((s, d) => s + d.value, 0);
   const circumference = 2 * Math.PI * r;
 
   let offset = 0;
   const segments = data
     .map((d) => {
-      const frac = d.value / total;
+      const frac = total ? d.value / total : 0;
       const dash = frac * circumference;
       const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${d.color}" stroke-width="${thickness}"
         stroke-dasharray="${dash.toFixed(2)} ${(circumference - dash).toFixed(2)}"
         stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})">
-        <title>${d.label}: ${d.value}</title>
+        <title>${escapeHtml(d.label)}: ${Number(d.value)}</title>
       </circle>`;
       offset += dash;
       return seg;
