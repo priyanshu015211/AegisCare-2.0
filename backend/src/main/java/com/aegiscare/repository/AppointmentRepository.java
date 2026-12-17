@@ -41,4 +41,14 @@ public interface AppointmentRepository extends JpaRepository<Appointment, String
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Appointment a " + SCOPE + "and a.id = :id")
     Optional<Appointment> lockVisit(@Param("scope") String scope, @Param("id") String id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select a from Appointment a where a.hospitalId = :hospital
+              and a.status in ('pending','confirmed') and (a.doctorId = :doctor or a.patientCode = :patient)
+              and a.scheduledAt > :afterStart and a.scheduledAt < :beforeEnd
+            """)
+    java.util.List<Appointment> overlapping(@Param("hospital") String hospital, @Param("doctor") String doctor,
+                                            @Param("patient") String patient, @Param("afterStart") Instant afterStart,
+                                            @Param("beforeEnd") Instant beforeEnd);
 }
