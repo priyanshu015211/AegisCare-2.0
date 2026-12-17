@@ -15,11 +15,17 @@ This repository contains an initial application-security baseline for the AegisC
 
 | Role | Intended access |
 |---|---|
-| `ADMIN` | Network-wide overview and administrator provisioning endpoints |
-| `CLINICIAN` | Assigned-hospital workspace and clinical triage/voice actions |
-| `COORDINATOR` | Assigned-hospital coordination, emergency visibility and analytics; no clinical triage submission or admin provisioning |
+| `ADMIN` | Network-wide access, reviews, triage, scheduling, occupancy and staff provisioning |
+| `CLINICIAN` | Assigned-hospital workspace, triage, optional voice, scheduling and review actions |
+| `COORDINATOR` | Assigned-hospital appointment management, read-only emergency reviews and analytics |
 
 Non-administrator reads are filtered to the account's assigned hospital. New patient and triage records are stamped with a hospital and creator ID. The triage API returns `404` when a staff member attempts to reuse a patient code belonging to another hospital so that it does not disclose the other facility's record.
+
+## Data handling
+
+Use synthetic data only. Voice input sends audio for transcription. Playback sends the explanation and follow-up text for synthesis. The interface prompts before either action. The local demo starts without a provider key. Restrict any configured key to the intended services and environments.
+
+Review actions store timestamps and staff references. They do not provide a general audit log. All hospital users can manage appointments in their scope. The staff directory and the scheduling roster are separate. Disabling a user revokes application access on the next authenticated request. It does not remove a roster entry.
 
 ## Database lifecycle
 

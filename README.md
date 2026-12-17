@@ -2,6 +2,27 @@
 
 AegisCare is a healthcare coordination prototype focused on connected patient journeys: assessment, emergency visibility, facility coordination and operational analytics. It is not a diagnostic device or a substitute for clinical judgement.
 
+## Start a local demo
+
+Install a JDK 21, Maven 3.9 and Node.js 24 with npm. From the project root, run the following command in PowerShell or a terminal.
+
+```sh
+node scripts/demo.mjs
+```
+
+Open the printed URL and use the temporary administrator credentials shown in your terminal. The demo uses disposable, in-memory H2 and synthetic data. Press Ctrl+C to stop. All demo changes disappear on exit. For persistent data, follow the MySQL instructions below.
+
+Follow the [walkthrough and API guide](docs/WORKFLOWS.md) to register a hospital, create a staff account, review a flagged assessment, schedule a visit and check role restrictions.
+
+## Updated capabilities
+
+- Administrators can create hospitals, update occupancy, add doctors, provision staff and disable accounts from the interface.
+- The emergency center supports search, pagination, acknowledgement, resolution and a history view. Coordinators have read-only access to reviews.
+- Staff can book, confirm, complete and cancel visits. The API checks for overlaps with the same patient or doctor.
+- The dashboard counts all records in scope. The trend shows 24 UTC hourly buckets with missing hours filled in.
+- Voice input and playback are optional. Choosing either action requests permission before sending content to Google Cloud.
+- The build includes frontend tests, backend workflow tests and a GitHub Actions workflow for verification.
+
 ## Technology
 
 - **Frontend:** TypeScript + Vite
@@ -28,7 +49,7 @@ AegisCare is a healthcare coordination prototype focused on connected patient jo
 
 ## Prerequisites
 
-Install Java 21, Maven, Node.js 22 or newer, npm, and Docker Desktop (for local MySQL 8 or Testcontainers verification).
+Install JDK 21, Maven 3.9 and Node.js 24 with npm. Docker is used for the Compose and Testcontainers paths.
 
 ## Run locally with MySQL 8 (recommended)
 
@@ -86,8 +107,8 @@ Open `http://localhost:5173`. The local Vite proxy forwards `/api/*` to `http://
 ## Admin onboarding
 
 1. Sign in using the bootstrap administrator.
-2. Create a hospital with `POST /api/v1/admin/hospitals`.
-3. Create clinician and coordinator accounts with `POST /api/v1/admin/users`, assigning each a hospital ID.
+2. Open **Administration → Hospitals** and create a hospital.
+3. Use **Staff accounts** to create a clinician and coordinator and assign each to a hospital.
 4. Sign out and sign in with the provisioned staff account to verify role restrictions and hospital scoping.
 
 See [backend/README.md](backend/README.md) for endpoint examples, schema details and environment configuration. See [SECURITY.md](SECURITY.md) for the authentication model, role boundaries, deployment-secret handling and remaining security work.
@@ -108,7 +129,7 @@ Frontend checks:
 ```powershell
 cd frontend
 npm ci
-npm audit
+npm test
 npm run build
 ```
 
