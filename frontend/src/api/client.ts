@@ -143,13 +143,6 @@ export interface AnalyzeResponse {
   current_state: Record<string, unknown>;
 }
 
-export interface HighRiskPatient {
-  patient_id: string;
-  risk_score: number;
-  severity: string;
-  status: string;
-  last_update: string;
-}
 
 export interface CoordinationSummary {
   active_emergencies: number;
