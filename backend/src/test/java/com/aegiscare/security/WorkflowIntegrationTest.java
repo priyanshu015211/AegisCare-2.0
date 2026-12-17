@@ -1,0 +1,225 @@
+package com.aegiscare.security;
+
+import com.aegiscare.entity.Appointment;
+import com.aegiscare.entity.Hospital;
+import com.aegiscare.entity.TriageSession;
+import com.aegiscare.entity.UserAccount;
+import com.aegiscare.repository.AppointmentRepository;
+import com.aegiscare.repository.HospitalRepository;
+import com.aegiscare.repository.TriageSessionRepository;
+import com.aegiscare.repository.UserAccountRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Transactional
+class WorkflowIntegrationTest {
+    private static final String API = "/api/v1/";
+    private static final String REVIEWS = API + "emergency/reviews/";
+    private static final String VISITS = API + "coordination/appointments";
+    private static final MediaType JSON = MediaType.APPLICATION_JSON;
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper mapper;
+    @Autowired UserAccountRepository accounts;
+    @Autowired HospitalRepository hospitals;
+    @Autowired TriageSessionRepository sessions;
+    @Autowired AppointmentRepository visits;
+
+    private String local;
+    private String remote;
+    private UserAccount clinician;
+    private UserAccount coordinator;
+    private UserAccount admin;
+
+    @BeforeEach
+    void fixtures() {
+        local = facility("Local");
+        remote = facility("Remote");
+        admin = accounts.findByEmailIgnoreCase("admin@test.aegiscare.local").orElseThrow();
+        clinician = staff(UserRole.CLINICIAN);
+        coordinator = staff(UserRole.COORDINATOR);
+    }
+
+    private String facility(String name) {
+        var hospital = new Hospital();
+        hospital.setName(name);
+        hospital.setTotalBeds(50);
+        hospital.setErCapacity(6);
+        return hospitals.save(hospital).getId();
+    }
+
+    private UserAccount staff(UserRole role) {
+        var user = new UserAccount();
+        user.setEmail(role.name() + "@workflow.example");
+        user.setFullName("Synthetic " + role.name());
+        user.setPasswordHash("unused");
+        user.setRole(role);
+        user.setHospitalId(local);
+        user.setEnabled(true);
+        return accounts.save(user);
+    }
+
+    private RequestPostProcessor as(UserAccount user) {
+        return jwt().jwt(token -> token.claim("userId", user.getId()))
+                .authorities(new SimpleGrantedAuthority("ROLE_" + user.getRole()));
+    }
+
+    private TriageSession sample(String hospital, String code, int score) {
+        var record = new TriageSession();
+        record.setPatientCode(code);
+        record.setHospitalId(hospital);
+        record.setRiskScore(score);
+        record.setSeverity(score >= 85 ? "critical" : "medium");
+        record.setStatus(score >= 85 ? "escalated" : "active");
+        return sessions.save(record);
+    }
+
+    private Appointment visit(String hospital) {
+        var visit = new Appointment();
+        visit.setHospitalId(hospital);
+        visit.setPatientCode("EXAMPLE");
+        visit.setScheduledAt(Instant.now());
+        return visits.save(visit);
+    }
+
+    @Test
+    void totalsAndPagesGoBeyondOldLimitsAndExcludeOtherHospitals() throws Exception {
+        for (int i = 0; i < 31; i++) {
+            sample(local, "DEMO-" + i, i < 13 ? 70 : 40);
+            visit(local);
+        }
+        sample(remote, "OUTSIDE", 96);
+        visit(remote);
+        mvc.perform(get(API + "dashboard/summary").with(as(coordinator)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total_sessions").value(31))
+                .andExpect(jsonPath("$.risk_distribution.medium").value(31))
+                .andExpect(jsonPath("$.active_emergencies").value(13))
+                .andExpect(jsonPath("$.recent_activity.length()").value(8))
+                .andExpect(jsonPath("$.priority_cases.length()").value(3));
+        mvc.perform(get(API + "coordination/summary").with(as(coordinator)))
+                .andExpect(jsonPath("$.active_emergencies").value(13))
+                .andExpect(jsonPath("$.pending_appointments").value(31));
+        mvc.perform(post(REVIEWS + "search").with(as(coordinator)).contentType(JSON)
+                        .content("{\"page\":1,\"state\":\"open\",\"query\":\"demo\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(13))
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.items[0].hospital").value("Local"));
+        mvc.perform(post(REVIEWS + "search").with(as(clinician)).contentType(JSON)
+                        .content("{\"state\":\"waiting\",\"query\":\"OUTSIDE\"}"))
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void reviewRequiresInScopeClinicianAndAnOrderedTransition() throws Exception {
+        var localCase = sample(local, "SYNTH-1", 90);
+        String path = REVIEWS + localCase.getId();
+        String other = REVIEWS + sample(remote, "SYNTH-2", 90).getId();
+        String ack = "{\"status\":\"acknowledged\"}";
+        String resolve = "{\"status\":\"resolved\"}";
+        mvc.perform(patch(other).with(as(clinician)).contentType(JSON).content(ack))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch(path).with(as(coordinator)).contentType(JSON).content(ack))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(path).with(as(clinician)).contentType(JSON).content(resolve))
+                .andExpect(status().isConflict());
+        mvc.perform(patch(path).with(as(clinician)).contentType(JSON).content(ack))
+                .andExpect(status().isNoContent());
+        mvc.perform(patch(path).with(as(admin)).contentType(JSON).content(ack))
+                .andExpect(status().isConflict());
+        mvc.perform(patch(path).with(as(admin)).contentType(JSON).content(resolve))
+                .andExpect(status().isNoContent());
+        assertThat(localCase.getAcknowledgedBy()).isEqualTo(clinician.getId());
+        assertThat(localCase.getResolvedBy()).isEqualTo(admin.getId());
+        assertThat(localCase.getResolvedAt()).isAfterOrEqualTo(localCase.getAcknowledgedAt());
+        mvc.perform(get(API + "dashboard/summary").with(as(clinician)))
+                .andExpect(jsonPath("$.active_emergencies").value(0))
+                .andExpect(jsonPath("$.total_sessions").value(1));
+        mvc.perform(post(REVIEWS + "search").with(as(coordinator)).contentType(JSON)
+                        .content("{\"state\":\"resolved\",\"query\":\"\"}"))
+                .andExpect(jsonPath("$.items[0].resolvedAt").isNotEmpty());
+    }
+
+    @Test
+    void hourlyTrendExcludesOlderAndOutOfScopeSessions() throws Exception {
+        sample(local, "OLD", 40).setStartedAt(Instant.now().minus(25, ChronoUnit.HOURS));
+        sample(local, "NEW", 40);
+        sample(remote, "REMOTE", 40);
+        String result = mvc.perform(get(API + "analytics/volume-trend").with(as(coordinator)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(24))
+                .andReturn().getResponse().getContentAsString();
+        var rows = mapper.readTree(result);
+        assertThat(rows.findValues("patients").stream().mapToInt(node -> node.asInt()).sum()).isOne();
+        assertThat(Instant.parse(rows.get(0).path("bucket_start").asText()).plus(23, ChronoUnit.HOURS))
+                .isEqualTo(Instant.parse(rows.get(23).path("bucket_start").asText()));
+    }
+
+    @Test
+    void adminMustChooseAFacilityAndSymptomDuplicatesCollapse() throws Exception {
+        mvc.perform(post(API + "ai/analyze").with(as(admin)).contentType(JSON)
+                        .content("{\"patientId\":\"SYN-101\",\"symptoms\":[\"cough\"]}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").isNotEmpty());
+        var body = mapper.writeValueAsString(Map.of("hospitalId", remote, "patientId", "SYN-101",
+                "symptoms", new String[] {"cough", " Cough ", "fever"}));
+        mvc.perform(post(API + "ai/analyze").with(as(clinician)).contentType(JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(API + "ai/analyze").with(as(admin)).contentType(JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.current_state.symptoms.length()").value(2));
+    }
+
+    @Test
+    void occupancyRejectsStaleReadingsAndOverbooking() throws Exception {
+        String path = API + "admin/hospitals/" + local + "/occupancy";
+        String edit = "{\"previousBeds\":0,\"previousEr\":0,\"currentOccupancy\":40,\"erOccupancy\":6}";
+        mvc.perform(patch(path).with(as(coordinator)).contentType(JSON).content(edit))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(path).with(as(admin)).contentType(JSON).content(edit.replace("40", "51")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(patch(path).with(as(admin)).contentType(JSON).content(edit))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.currentOccupancy").value(40));
+        mvc.perform(patch(path).with(as(admin)).contentType(JSON).content(edit))
+                .andExpect(status().isConflict());
+        mvc.perform(patch(API + "admin/users/" + admin.getId() + "/disable").with(as(admin)))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void appointmentChangesAreScopedAndCannotSkipConfirmation() throws Exception {
+        String path = VISITS + "/" + visit(local).getId();
+        String other = VISITS + "/" + visit(remote).getId();
+        String confirm = "{\"previous\":\"pending\",\"status\":\"confirmed\"}";
+        mvc.perform(get(VISITS).with(as(coordinator))).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(patch(other).with(as(coordinator)).contentType(JSON).content(confirm))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch(path).with(as(coordinator)).contentType(JSON).content(confirm.replace("confirmed", "completed")))
+                .andExpect(status().isConflict());
+        mvc.perform(patch(path).with(as(coordinator)).contentType(JSON).content(confirm))
+                .andExpect(status().isNoContent());
+        mvc.perform(patch(path).with(as(coordinator)).contentType(JSON).content(confirm))
+                .andExpect(status().isConflict());
+        mvc.perform(patch(path).with(as(coordinator)).contentType(JSON)
+                        .content("{\"previous\":\"confirmed\",\"status\":\"completed\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(VISITS).with(as(coordinator))).andExpect(jsonPath("$.total").value(0));
+    }
+}
