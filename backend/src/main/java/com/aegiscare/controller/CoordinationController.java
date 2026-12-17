@@ -2,7 +2,6 @@ package com.aegiscare.controller;
 
 import org.springframework.data.domain.PageRequest;
 import com.aegiscare.entity.Doctor;
-import com.aegiscare.entity.TriageSession;
 import com.aegiscare.repository.AppointmentRepository;
 import com.aegiscare.repository.DoctorRepository;
 import com.aegiscare.repository.TriageSessionRepository;
@@ -57,7 +56,8 @@ public class CoordinationController {
     public List<Map<String, Object>> doctors() {
         return doctorsInScope().stream().map(d -> Map.<String, Object>of(
                 "id", d.getId(), "full_name", d.getFullName(), "specialty", d.getSpecialty(),
-                "department", d.getDepartment(), "status", d.getStatus()
+                "department", d.getDepartment(), "status", d.getStatus(),
+                "hospital_id", d.getHospitalId() == null ? "" : d.getHospitalId()
         )).toList();
     }
 }
