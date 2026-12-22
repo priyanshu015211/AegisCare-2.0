@@ -37,11 +37,33 @@ public class UserAccount {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    private long sessionVersion;
+
+    private boolean pendingInvite;
+
+    private Long verifiedMs;
+
+    @Column(length = 512)
+    private String authenticator;
+
+    private long lastStep = -1;
+
+    public long getSessionVersion() { return sessionVersion; }
+    public void revokeSessions() { sessionVersion++; }
+    public boolean isPendingInvite() { return pendingInvite; }
+    public void setPendingInvite(boolean value) { pendingInvite = value; }
+    public Long getVerifiedMs() { return verifiedMs; }
+    public void setVerifiedMs(Long value) { verifiedMs = value; }
+    public String getAuthenticator() { return authenticator; }
+    public void setAuthenticator(String value) { authenticator = value; }
+    public long getLastStep() { return lastStep; }
+    public void setLastStep(long step) { lastStep = step; }
+
     @PrePersist
     void prePersist() {
         if (id == null) id = UUID.randomUUID().toString();
         if (createdAt == null) createdAt = Instant.now();
-        if (email != null) email = email.trim().toLowerCase();
+        if (email != null) email = email.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     public String getId() { return id; }
