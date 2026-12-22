@@ -1,6 +1,14 @@
-# AegisCare 2.0 — Connected healthcare operations
+# AegisCare 2.0 · Routine visit coordination
 
-AegisCare is a healthcare coordination prototype focused on connected patient journeys: assessment, emergency visibility, facility coordination and operational analytics. It is not a diagnostic device or a substitute for clinical judgement.
+This Phase 1 build supports discovery and synthetic rehearsals for a single outpatient service. Keep real patient information out. Clinic decisions and a later release review are still required.
+
+## Start Phase 1
+
+Open [tools/phase1/index.html](tools/phase1/index.html) from the extracted folder. The offline workbook covers three walkthroughs, clinic scope, ownership, aggregate measures and review evidence. Choose **Try an example** to explore the figures. No server or sign-in is required.
+
+- [Phase 1 instructions and build verification](docs/phase-1/README.md)
+- [Draft workflow](docs/phase-1/workflow.md) and [decision checklist](docs/phase-1/decisions.md)
+- [Development, staging and production](docs/phase-1/environments.md)
 
 ## Start a local demo
 
@@ -14,7 +22,7 @@ Open the printed URL and use the temporary administrator credentials shown in yo
 
 Follow the [walkthrough and API guide](docs/WORKFLOWS.md) to register a hospital, create a staff account, review a flagged assessment, schedule a visit and check role restrictions.
 
-## Updated capabilities
+## Development demo capabilities
 
 - Administrators can create hospitals, update occupancy, add doctors, provision staff and disable accounts from the interface.
 - The emergency center supports search, pagination, acknowledgement, resolution and a history view. Coordinators have read-only access to reviews.
@@ -32,7 +40,7 @@ Follow the [walkthrough and API guide](docs/WORKFLOWS.md) to register a hospital
 - **Authentication:** JWT bearer tokens, BCrypt password hashing and role-based access control
 - **Hosting target:** Vercel (frontend) + Render (Spring Boot API and private MySQL 8 service)
 
-## Phase 1: production foundation
+## Existing engineering foundation
 
 - Stateless JWT authentication and an account-aware token converter.
 - `ADMIN`, `CLINICIAN` and `COORDINATOR` roles.
@@ -122,7 +130,7 @@ cd backend
 mvn clean test
 ```
 
-The MySQL 8 Testcontainers test runs automatically when Docker Desktop is available and is skipped when Docker is unavailable. It validates the MySQL-specific Flyway migrations, Hibernate schema validation, InnoDB table creation and UTC `Instant` persistence. To require the real-MySQL test locally, start Docker Desktop and run `mvn -Dtest=MySqlPersistenceIntegrationTest test` from `backend`.
+The MySQL 8 Testcontainers suite runs automatically when Docker Desktop is available and is skipped when Docker is unavailable. It validates the MySQL-specific Flyway migrations, Hibernate schema validation, InnoDB table creation and UTC `Instant` persistence. To require the MySQL tests locally, start Docker and run `node scripts/verify-phase1.mjs --require-mysql` from the project root of a clean Git checkout.
 
 Frontend checks:
 
@@ -133,18 +141,9 @@ npm test
 npm run build
 ```
 
-## Deployment: Vercel + Render + MySQL 8
+## Deployment rehearsal
 
-The root `render.yaml` defines two Render services:
-
-- `aegiscare-mysql`: private MySQL 8 service with a persistent disk mounted at `/var/lib/mysql`.
-- `aegiscare-backend`: Spring Boot Docker web service using the private MySQL endpoint and generated app credentials.
-
-Create/sync the Render Blueprint from the repository root. Both services are configured for Singapore; keep them in the same Render workspace and region. The MySQL Dockerfile exposes port 3306 for private-service port detection, and its data disk is mounted at `/var/lib/mysql`. Wait for the MySQL private service to become live before relying on the backend deployment. The database is not publicly exposed. Render resolves the backend Dockerfile and build context relative to `rootDir: backend`.
-
-Configure `AEGISCARE_CORS_ALLOWED_ORIGINS` to the exact Vercel origin. Configure the bootstrap administrator email/password in Render. After first successful account creation and login, set `AEGISCARE_BOOTSTRAP_ADMIN_ENABLED=false` and redeploy.
-
-For Vercel, set `VITE_API_BASE_URL` to the Render backend origin (without `/api/v1`). Never commit database credentials, bootstrap passwords, JWT secrets or real `.env` files.
+Use the [environment guide](docs/phase-1/environments.md) before configuring a host. The Render example targets staging with automatic deployment and administrator bootstrap disabled. Match the frontend build to its API profile. Development-only views and scoring endpoints stay outside the hosted scope.
 
 ### Database operations
 
@@ -154,4 +153,4 @@ Render-hosted MySQL requires a paid private service and persistent disk; it is n
 
 ## Important limitations
 
-Phase 1 establishes an application-security baseline, not full production/clinical readiness. Before any real patient use, AegisCare still needs independent security review, legal/privacy review, tested encrypted backups and restore, audit-retention policy, operational monitoring, clinical governance of triage rules, accessibility testing and end-to-end deployment validation. The current rule-based risk score is a prototype signal only and must not drive clinical decisions.
+Phase 1 supports a scope review and reproducible engineering checks. Before any real patient use, AegisCare still needs independent security review, legal/privacy review, tested encrypted backups and restore, audit-retention policy, operational monitoring, clinical governance of triage rules, accessibility testing and end-to-end deployment validation. The current rule-based risk score is a prototype signal only and must not drive clinical decisions.
