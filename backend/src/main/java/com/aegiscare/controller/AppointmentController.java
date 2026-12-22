@@ -41,21 +41,31 @@ public class AppointmentController {
 
     public record Schedule(List<AppointmentRepository.Visit> items, long total, int pages, Instant serverTime) { }
 
+    private Schedule auditedPage(org.springframework.data.domain.Page<AppointmentRepository.Visit> result, String action) {
+        var actor = user.account();
+        for (var item : result.getContent()) {
+            audit.add(actor.getId(), actor.getHospitalId(), action, item.getId(), "READ");
+        }
+        return new Schedule(result.getContent(), result.getTotalElements(), result.getTotalPages(), clock.instant());
+    }
+
     @GetMapping
+    @Transactional
     public Schedule schedule(@RequestParam(defaultValue = "0") int page) {
         if (page < 0 || page > 1_000_000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
         }
         var result = appointments.schedule(user.hospitalScope(), PageRequest.of(page, 8));
-        return new Schedule(result.getContent(), result.getTotalElements(), result.getTotalPages(), clock.instant());
+        return auditedPage(result, "SCHEDULE_READ");
     }
 
     public record Search(@NotNull @Size(max = 64) String reference, @Min(0) @Max(1000000) int page) { }
 
     @PostMapping("/history/search")
+    @Transactional
     public Schedule history(@RequestBody @Valid Search search) {
         var result = appointments.history(user.hospitalScope(), search.reference().trim(), PageRequest.of(search.page(), 8));
-        return new Schedule(result.getContent(), result.getTotalElements(), result.getTotalPages(), clock.instant());
+        return auditedPage(result, "HISTORY_READ");
     }
 
     public record Change(@NotNull @Pattern(regexp = "pending|confirmed") String previous,
