@@ -2,6 +2,7 @@ package com.aegiscare.controller;
 
 import com.aegiscare.repository.AppointmentRepository;
 import com.aegiscare.security.CurrentUserService;
+import com.aegiscare.security.AuditTrail;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -24,16 +25,18 @@ import java.util.List;
 @RequestMapping("/api/v1/coordination/appointments")
 public class AppointmentController {
     private final AppointmentRepository appointments;
+    private final AuditTrail audit;
     private final CurrentUserService user;
 
     private final Clock clock;
     private final JdbcTemplate db;
 
-    public AppointmentController(AppointmentRepository appointments, CurrentUserService user, Clock clock, JdbcTemplate db) {
+    public AppointmentController(AuditTrail audit, AppointmentRepository appointments, CurrentUserService user, Clock clock, JdbcTemplate db) {
         this.db = db;
         this.clock = clock;
         this.appointments = appointments;
         this.user = user;
+        this.audit = audit;
     }
 
     public record Schedule(List<AppointmentRepository.Visit> items, long total, int pages, Instant serverTime) { }
@@ -92,5 +95,6 @@ public class AppointmentController {
                 """, UUID.randomUUID().toString(), id, user.userId(), request.previous(), request.status(),
                 reason, clock.millis());
         visit.setStatus(request.status());
+        audit.change(user.account(), visit.getHospitalId(), "VISIT_" + request.status().toUpperCase(java.util.Locale.ROOT), id);
     }
 }

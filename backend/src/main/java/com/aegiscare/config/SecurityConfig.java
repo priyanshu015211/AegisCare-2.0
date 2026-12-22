@@ -2,6 +2,9 @@ package com.aegiscare.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.aegiscare.security.AccountAwareJwtAuthenticationConverter;
+import com.aegiscare.security.AuditTrail;
+import com.aegiscare.security.AccessAuditFilter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -77,9 +80,10 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment, AuditTrail audit,
                                              AccountAwareJwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
         return http
+                .addFilterAfter(new AccessAuditFilter(audit), BearerTokenAuthenticationFilter.class)
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
