@@ -1,0 +1,9 @@
+# Separate, synthetic-only rehearsal database and staff test accounts.
+aegiscare:
+  storage:
+    require-mysql: true
+  cors:
+    allowed-origins: ${AEGISCARE_CORS_ALLOWED_ORIGINS:}
+  security:
+    jwt:
+      ttl-minutes: ${AEGISCARE_JWT_TTL_MINUTES:20}
