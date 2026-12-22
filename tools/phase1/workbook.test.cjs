@@ -31,3 +31,19 @@ test('a complete draft checks consistency without inferring consent from text', 
   assert.ok(problems({ ...data, attendance: false }).attendance);
   assert.ok(problems({ ...data, privacy: '  ' }).privacy);
 });
+
+test('build evidence keeps skipped checks visible and leaves approvals untouched', () => {
+  const evidence = require('./evidence.js');
+  const report = {
+    commit: 'a'.repeat(40), tree: 'b'.repeat(40), backend: { passed: 2, skipped: 2, mysqlPassed: 0 },
+    frontendBuilds: ['staging', 'production'], frontendPassed: 1, scriptsPassed: 1, workbookPassed: 1,
+    migrationsInSource: { h2: ['V6__audit.sql'], mysql: ['V6__audit.sql'] }, mysqlVerified: false,
+    agreement: true,
+  };
+  const metadata = evidence(report);
+  assert.deepEqual(Object.keys(metadata), ['revision', 'schema']);
+  assert.match(metadata.schema, /5 passed · 2 skipped · MySQL container checks pending/);
+  assert.throws(() => evidence({ ...report, mysqlVerified: true }));
+  assert.throws(() => evidence({ ...report, commit: 'wrong' }));
+  assert.throws(() => evidence({ ...report, frontendPassed: -1 }));
+});

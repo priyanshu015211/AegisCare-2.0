@@ -66,6 +66,7 @@
     get('#intro').textContent = section.intro;
     get('#indicator').textContent = label();
     get('#indicator').className = 'overline' + (example ? ' sample' : '');
+    get('#report').hidden = index !== sections.length - 1;
     get('#results').hidden = index < 3;
     get('#message').textContent = '';
     const form = get('form');
@@ -129,6 +130,23 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     dirty = false; refresh();
     get('#message').textContent = 'Download requested. Check your saved file before closing this page.';
+  };
+  get('#import-report').onclick = () => get('#build-file').click();
+  get('#build-file').onchange = async event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 100000) throw new Error();
+      const result = window.buildEvidence(JSON.parse(await file.text()));
+      if ((data.revision || data.schema) && !confirm('Replace the recorded revision and test results?')) return;
+      Object.assign(data, result);
+      dirty = true;
+      show(sections.length - 1);
+      get('#message').textContent = 'Build evidence imported. Clinic decisions remain separate.';
+    } catch {
+      alert('Choose a valid verification report. Your current draft is unchanged.');
+    }
   };
   get('#load').onclick = () => get('#file').click();
   get('#file').onchange = async event => {

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="workbook.css">
   <script src="metrics.js" defer></script>
   <script src="workbook.js" defer></script>
+  <script src="evidence.js" defer></script>
   <script src="screen.js" defer></script>
 </head>
 <body>
@@ -38,6 +39,9 @@
       <div id="indicator" class="overline"></div>
       <h2 tabindex="-1"></h2>
       <p id="intro"></p>
+      <div id="report" hidden><button id="import-report">Import build report</button>
+        <input type="file" id="build-file" accept=".json" hidden>
+        <p>Imports the revision and test counts only. Confirm the source and review skipped checks.</p></div>
       <div id="results" hidden>
         <div class="tiles">
           <div><span>Mean booking</span><strong id="mean"></strong></div>
