@@ -26,7 +26,7 @@ export function enableScheduling(target: HTMLElement, user: AuthUser, doctors: D
       <button class="button-primary" type="submit">Book appointment</button>
     </form>` : '<p class="hint mt-3">No doctors are available. An administrator can add a doctor to this hospital.</p>'}
   </details>
-  ${user.role === 'ADMIN' ? `<details class="schedule-form">
+  ${(user.role === 'ADMIN' || user.role === 'CLINIC_ADMIN') ? `<details class="schedule-form">
     <summary>Add doctor to roster</summary>
     <form id="roster" class="work-stack mt-4">
       <p class="hint">Creates an available doctor for scheduling. Sign-in accounts are managed in Administration.</p>

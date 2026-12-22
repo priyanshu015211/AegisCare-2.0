@@ -1,4 +1,4 @@
-import { visibleInMode } from './deployment';
+import { canOpen, visibleInMode } from './deployment';
 import './styles/main.css';
 import './styles/workspace.css';
 import { renderShell } from './components/shell';
@@ -80,8 +80,8 @@ async function navigate(): Promise<void> {
     return;
   }
   if (signal.aborted) return;
-  if ((id === 'triage' && user.role === 'COORDINATOR') || (id === 'admin' && user.role !== 'ADMIN')) {
-    location.replace(mode === 'development' ? '#dashboard' : '#coordination');
+  if (!canOpen(id, user.role, mode)) {
+    location.replace(user.role === 'ADMIN' ? '#admin' : '#coordination');
     return;
   }
   document.title = `AegisCare — ${id[0].toUpperCase()}${id.slice(1)}`;

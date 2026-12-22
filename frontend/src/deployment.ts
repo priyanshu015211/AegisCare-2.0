@@ -14,3 +14,10 @@ export function matchesRuntime(mode: string, apiOrigin: string, reported: string
 export function visibleInMode(id: string, mode: string): boolean {
   return mode === 'development' || id === 'coordination' || id === 'admin';
 }
+
+export function canOpen(id: string, role: string, mode: string): boolean {
+  if (!visibleInMode(id, mode)) return false;
+  if (id === 'admin') return role === 'ADMIN' || role === 'CLINIC_ADMIN';
+  if (id === 'coordination') return mode === 'development' || role !== 'ADMIN';
+  return role === 'ADMIN' || role === 'CLINICIAN';
+}

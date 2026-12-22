@@ -79,3 +79,15 @@ test('only offer completion when the server has reached the start time', () => {
   assert.ok(!canComplete(start, ''));
   assert.ok(!canComplete('', '2026-12-23T00:00:00Z'));
 });
+
+import { canOpen } from '../src/deployment.ts';
+test('clinical routes stay private and hosted network operators only manage setup', () => {
+  for (const role of ['COORDINATOR', 'RECEPTIONIST', 'CLINIC_ADMIN']) {
+    assert.ok(!canOpen('dashboard', role, 'development'));
+    assert.ok(!canOpen('triage', role, 'development'));
+    assert.ok(canOpen('coordination', role, 'staging'));
+  }
+  assert.ok(!canOpen('coordination', 'ADMIN', 'production'));
+  assert.ok(canOpen('admin', 'CLINIC_ADMIN', 'production'));
+  assert.ok(!canOpen('admin', 'RECEPTIONIST', 'production'));
+});

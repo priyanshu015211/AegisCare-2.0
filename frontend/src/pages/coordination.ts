@@ -41,7 +41,7 @@ function visitCard(visit: Visit, index: number, now: string, allowCompletion: bo
 }
 
 export async function renderCoordination(container: HTMLElement, user: AuthUser) {
-  const demo = import.meta.env.MODE === 'development';
+  const demo = import.meta.env.MODE === 'development' && ['ADMIN', 'CLINICIAN'].includes(user.role);
   let page = 0;
   let history = false;
   let reference = '';
@@ -55,7 +55,7 @@ export async function renderCoordination(container: HTMLElement, user: AuthUser)
         api.get<Doctor[]>('/coordination/doctors'),
         history ? api.post<Schedule>(path + '/history/search', { reference, page })
           : api.get<Schedule>(`${path}?page=${page}`),
-        user.role === 'ADMIN' ? api.get<Hospital[]>('/admin/hospitals') : Promise.resolve([]),
+        (user.role === 'ADMIN' || user.role === 'CLINIC_ADMIN') ? api.get<Hospital[]>('/admin/hospitals') : Promise.resolve([]),
       ]);
       if (!visits.items.length && page > 0) { page = Math.max(0, visits.pages - 1); await load(message); return; }
       container.innerHTML = heading('Coordination', 'Manage upcoming visits and check team availability.', refreshButton) + `
@@ -76,7 +76,7 @@ export async function renderCoordination(container: HTMLElement, user: AuthUser)
                 <label class="field">Patient ID<input name="reference" maxlength="64" autocomplete="off" value="${escapeHtml(reference)}"></label>
                 <button class="button-primary">Search</button></form>` : '<div id="scheduling"></div>'}
               <div class="work-list">${visits.items.map((visit, index) =>
-                visitCard(visit, index, visits.serverTime, String(user.role) !== 'RECEPTIONIST')).join('') ||
+                visitCard(visit, index, visits.serverTime, user.role !== 'RECEPTIONIST')).join('') ||
                 (history ? '<p class="hint">No matching closed visits.</p>' : '<p class="hint">No active appointments.</p>')}</div>
               ${pager(page, visits)}
             </section>
