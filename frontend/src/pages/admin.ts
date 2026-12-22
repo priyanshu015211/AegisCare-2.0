@@ -1,3 +1,4 @@
+import { renderAudit } from './audit';
 import { api, type AuthUser } from '../api/client';
 import { escapeHtml, panelHeader } from '../components/ui';
 import { heading, notice, refreshButton, showError } from '../components/workspace';
@@ -37,6 +38,7 @@ export async function renderAdmin(container: HTMLElement, user: AuthUser) {
   if (!network && user.role !== 'CLINIC_ADMIN') return;
   const path = '/admin/hospitals';
   let staff = !network;
+  let audit = false;
   async function load(message = '') {
     container.innerHTML = '<div class="page-loading" role="status">Loading hospitals…</div>';
     try {
@@ -44,8 +46,9 @@ export async function renderAdmin(container: HTMLElement, user: AuthUser) {
       hospitals.sort((a, b) => a.name.localeCompare(b.name));
       container.innerHTML = heading('Administration', network ? 'Set up facilities and delegate clinic access.' : 'Manage staff at your assigned clinic.', refreshButton) + `
         <div class="work-line mb-5">
-          <button id="facilities" ${network ? '' : 'hidden'} class="${staff ? 'button-secondary' : 'button-primary'}" aria-pressed="${!staff}">Hospitals</button>
+          <button id="facilities" ${network ? '' : 'hidden'} class="${staff || audit ? 'button-secondary' : 'button-primary'}" aria-pressed="${!staff && !audit}">Hospitals</button>
           <button id="staff" class="${staff ? 'button-primary' : 'button-secondary'}" aria-pressed="${staff}">Staff accounts</button>
+          <button id="audit" class="${audit ? 'button-primary' : 'button-secondary'}" aria-pressed="${audit}">Access history</button>
         </div>
         <div id="admin-body">
         <div id="feedback"></div>
@@ -61,8 +64,13 @@ export async function renderAdmin(container: HTMLElement, user: AuthUser) {
           </section>
           <div id="editor"></div>
         </div></div>`;
-      container.querySelector<HTMLButtonElement>('#staff')!.onclick = () => { if (!staff) { staff = true; void load(); } };
-      container.querySelector<HTMLButtonElement>('#facilities')!.onclick = () => { if (network && staff) { staff = false; void load(); } };
+      container.querySelector<HTMLButtonElement>('#staff')!.onclick = () => { if (!staff) { staff = true; audit = false; void load(); } };
+      container.querySelector<HTMLButtonElement>('#facilities')!.onclick = () => { if (network && (staff || audit)) { staff = false; audit = false; void load(); } };
+      container.querySelector<HTMLButtonElement>('#audit')!.onclick = () => { staff = false; audit = true; void load(); };
+      if (audit) {
+        container.querySelector<HTMLButtonElement>('#refresh')!.onclick = () => void load();
+        return renderAudit(container.querySelector<HTMLElement>('#admin-body')!, network);
+      }
       const feedback = container.querySelector<HTMLElement>('#feedback')!;
       const editor = container.querySelector<HTMLElement>('#editor')!;
       if (message) notice(feedback, message);
