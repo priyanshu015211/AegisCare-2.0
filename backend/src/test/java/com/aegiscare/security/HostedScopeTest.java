@@ -38,6 +38,13 @@ class HostedScopeTest {
     }
 
     @Test
+    void networkOperatorHasNoHostedAppointmentAccess() throws Exception {
+        var admin = jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        mvc.perform(get("/api/v1/coordination/appointments").with(admin)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/coordination/appointments/history/search").with(admin)).andExpect(status().isForbidden());
+    }
+
+    @Test
     void preservesAccessChecksForRoutineEndpoints() throws Exception {
         mvc.perform(get("/api/v1/system/health")).andExpect(status().isOk());
         mvc.perform(get("/api/v1/coordination/doctors")).andExpect(status().isUnauthorized());

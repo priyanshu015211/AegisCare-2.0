@@ -256,6 +256,53 @@ class WorkflowIntegrationTest {
                 .content("{\"reference\":\"OTHER\"}")).andExpect(jsonPath("$.total").value(0));
     }
 
+    @Test
+    void clinicAdminOnlySeesAndChangesStaffAtHome() throws Exception {
+        var manager = staff(UserRole.CLINIC_ADMIN);
+        var other = staff(UserRole.RECEPTIONIST);
+        other.setHospitalId(remote);
+        accounts.flush();
+        mvc.perform(get(API + "admin/hospitals").with(as(manager)))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(local));
+        mvc.perform(get(API + "admin/users").with(as(manager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[?(@.hospitalId == '" + remote + "')]").isEmpty());
+        mvc.perform(patch(API + "admin/users/" + other.getId() + "/disable").with(as(manager)))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch(API + "admin/users/" + clinician.getId() + "/role").with(as(manager)).contentType(JSON)
+                .content("{\"role\":\"ADMIN\"}")).andExpect(status().isForbidden());
+        mvc.perform(post(API + "admin/users").with(as(manager)).contentType(JSON).content(
+                mapper.writeValueAsString(Map.of("email","other@example.test","fullName","Example User",
+                        "role","COORDINATOR","hospitalId",remote)))).andExpect(status().isForbidden());
+        mvc.perform(get(API + "admin/audit/verify").with(as(manager))).andExpect(status().isForbidden());
+        mvc.perform(patch(API + "admin/users/" + clinician.getId() + "/role").with(as(manager)).contentType(JSON)
+                .content("{\"role\":\"COORDINATOR\"}")).andExpect(status().isOk());
+        assertThat(clinician.getSessionVersion()).isEqualTo(1);
+        assertThat(other.isEnabled()).isTrue();
+    }
+
+    @Test
+    void receptionCanConfirmButCannotCompleteOrReadClinicalOrRemoteRecords() throws Exception {
+        var desk = staff(UserRole.RECEPTIONIST);
+        var appointment = visit(local);
+        var outside = visit(remote);
+        outside.setPatientCode("SECRET-OTHER-CLINIC");
+        visits.flush();
+        String confirm = "{\"previous\":\"pending\",\"status\":\"confirmed\"}";
+        mvc.perform(get(VISITS).with(as(desk))).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(patch(VISITS + "/" + outside.getId()).with(as(desk)).contentType(JSON).content(confirm))
+                .andExpect(status().isNotFound()).andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .doesNotContain(outside.getPatientCode()));
+        mvc.perform(patch(VISITS + "/" + appointment.getId()).with(as(desk)).contentType(JSON).content(confirm))
+                .andExpect(status().isNoContent());
+        mvc.perform(patch(VISITS + "/" + appointment.getId()).with(as(desk)).contentType(JSON)
+                .content("{\"previous\":\"confirmed\",\"status\":\"completed\"}")).andExpect(status().isForbidden());
+        for (String path : java.util.List.of("admin/audit","admin/users","coordination/queue","triage/sessions",
+                "analytics/volume-trend","emergency/high-risk","dashboard/summary")) {
+            mvc.perform(get(API + path).with(as(desk))).andExpect(status().isForbidden());
+        }
+    }
+
     private String addDoctor(String facility, String name) throws Exception {
         String payload = mapper.writeValueAsString(Map.of("fullName", name, "specialty", "Example",
                 "department", "Demo", "hospitalId", facility));
