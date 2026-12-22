@@ -53,6 +53,23 @@ class StaffAccessIntegrationTest {
     @Autowired AttemptLimiter limiter;
     @Autowired AccessKeys keys;
 
+    @Test
+    void hostedSessionsRequireTheirOwnEnvironmentAndAnEnrolledAccount() {
+        var account = invite();
+        account.setEnabled(true);
+        accounts.saveAndFlush(account);
+        var env = new org.springframework.mock.env.MockEnvironment().withProperty("aegiscare.runtime", "staging");
+        env.setActiveProfiles("staging");
+        var converter = new AccountAwareJwtAuthenticationConverter(accounts, env);
+        var token = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
+                .header("alg", "HS256").subject(account.getId()).claim("userId", account.getId())
+                .claim("version", account.getSessionVersion());
+        assertThatThrownBy(() -> converter.convert(token.claim("runtime", "development").build()))
+                .hasMessageContaining("another environment");
+        assertThatThrownBy(() -> converter.convert(token.claim("runtime", "staging").build()))
+                .hasMessageContaining("inactive");
+    }
+
     private String otp(String secret, int offset) throws Exception {
         return new DefaultCodeGenerator().generate(secret, START.getEpochSecond() / 30 + offset);
     }

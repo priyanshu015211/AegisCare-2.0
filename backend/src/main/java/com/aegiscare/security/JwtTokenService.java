@@ -15,10 +15,13 @@ import java.util.List;
 public class JwtTokenService {
     private final JwtEncoder encoder;
     private final long ttlMinutes;
+    private final String runtime;
 
     public JwtTokenService(JwtEncoder encoder,
+                           @Value("${aegiscare.runtime:development}") String runtime,
                            @Value("${aegiscare.security.jwt.ttl-minutes:30}") long ttlMinutes) {
         this.encoder = encoder;
+        this.runtime = runtime;
         this.ttlMinutes = Math.max(5, Math.min(ttlMinutes, 120));
     }
 
@@ -27,6 +30,7 @@ public class JwtTokenService {
         Instant expiresAt = now.plusSeconds(ttlMinutes * 60);
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("aegiscare")
+                .claim("runtime", runtime)
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .subject(account.getId())
