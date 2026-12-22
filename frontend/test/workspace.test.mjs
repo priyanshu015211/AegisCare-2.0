@@ -62,3 +62,11 @@ test('hosted navigation exposes routine views only', () => {
   assert.ok(visibleInMode('coordination', 'staging') && visibleInMode('admin', 'production'));
   assert.ok(visibleInMode('triage', 'development'));
 });
+
+test('entry page and shared styles use local assets without third-party font requests', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['index.html', 'src/styles/main.css', 'src/styles/workspace.css']) {
+    const source = await readFile(new URL('../' + path, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /(?:@import\s+|url\(\s*|(?:href|src)\s*=\s*)['"]?(?:https?:)?\/\//i);
+  }
+});
