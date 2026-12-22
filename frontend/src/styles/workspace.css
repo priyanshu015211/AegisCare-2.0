@@ -67,3 +67,11 @@
   padding: 14px; border-radius: 12px; background: #e7f3ee; margin: 10px 0; overflow-wrap: anywhere;
 }
 .cancel-reason { max-width: 100%; padding: 7px; font-size: 12px; border: 1px solid #b0c6be; border-radius: 8px; }
+.work-list article.account-card { align-items: flex-start; flex-direction: column; }
+.account-card > div, .account-card small { max-width: 100%; overflow-wrap: anywhere; }
+.account-card .tag { display: inline-block; margin-top: 7px; }
+.access-actions { width: 100%; }
+.access-actions summary { cursor: pointer; font-size: 14px; font-weight: 650; color: #164f42; }
+.access-actions .field { margin: 12px 0; }
+.access-actions button { margin: 6px 5px 0 0; }
+button[hidden] { display: none !important; }
