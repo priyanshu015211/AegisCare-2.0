@@ -50,6 +50,6 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
         account.setRole(UserRole.ADMIN);
         account.setEnabled(true);
         accounts.save(account);
-        log.warn("Bootstrap administrator account created for {}. Change its password after the first login.", account.getEmail());
+        log.info("Development bootstrap account created.");
     }
 }

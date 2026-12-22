@@ -59,3 +59,17 @@ services:
         sync: false
       - key: AEGISCARE_BOOTSTRAP_ADMIN_ENABLED
         value: "false"
+      - key: AEGISCARE_MFA_KEY
+        sync: false
+      - key: AEGISCARE_AUDIT_KEY
+        sync: false
+      - key: AEGISCARE_SMTP_HOST
+        sync: false
+      - key: AEGISCARE_SMTP_PORT
+        value: "587"
+      - key: AEGISCARE_SMTP_USER
+        sync: false
+      - key: AEGISCARE_SMTP_PASSWORD
+        sync: false
+      - key: AEGISCARE_SMTP_FROM
+        sync: false

@@ -45,9 +45,10 @@ class DeploymentPolicyTest {
     }
 
     @Test
-    void allowsProvisioningOnlyOutsideProduction() {
+    void rejectsPasswordBootstrapOnBothHostedProfiles() {
         var env = staging().withProperty("aegiscare.security.bootstrap-admin.enabled", "true");
-        assertThat(DeploymentPolicy.validate(env)).isEqualTo("staging");
+        reject(env);
+        assertThat(DeploymentPolicy.validate(staging())).isEqualTo("staging");
         env.setActiveProfiles("production");
         reject(env);
         env.setProperty("aegiscare.security.bootstrap-admin.enabled", "false");

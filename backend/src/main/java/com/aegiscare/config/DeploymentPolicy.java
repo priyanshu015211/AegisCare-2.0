@@ -27,8 +27,8 @@ public final class DeploymentPolicy {
         require(enabled(env, "aegiscare.storage.require-mysql"), "Hosted profiles require MySQL.");
         require(!enabled(env, "aegiscare.demo-data.enabled"), "Demo data is limited to development.");
         require(value(env, "aegiscare.voice.google-api-key").isEmpty(), "Remove the external speech key.");
-        require(!"production".equals(mode) || !enabled(env, "aegiscare.security.bootstrap-admin.enabled"),
-                "Production bootstrap is disabled. Provision accounts separately.");
+        require(!enabled(env, "aegiscare.security.bootstrap-admin.enabled"),
+                "Hosted bootstrap is disabled. Use the one-time operator invitation.");
         String key = value(env, "aegiscare.security.jwt.secret");
         require(key.getBytes(StandardCharsets.UTF_8).length >= 32 && !key.startsWith("REPLACE_"),
                 "Supply a unique signing key of at least 32 bytes.");

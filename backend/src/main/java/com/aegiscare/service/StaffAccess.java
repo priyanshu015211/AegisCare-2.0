@@ -43,6 +43,18 @@ public class StaffAccess {
     private record Ticket(UserAccount account, String digest, String cipher) {}
 
     @Transactional
+    public void provisionFirst(String email) {
+        if (email == null || email.length() > 320 || !email.matches("[^\\s@<>]+@[^\\s@<>]+")) {
+            throw new IllegalArgumentException("Provide a single operator mailbox.");
+        }
+        db.queryForObject("select marker from access_guards where guard_name='provision' for update", Integer.class);
+        if (accounts.count() != 0) {
+            throw new IllegalStateException("An account already exists. Use mailbox recovery.");
+        }
+        invite(email.toLowerCase(java.util.Locale.ROOT), "Network operator", UserRole.ADMIN, null, null);
+    }
+
+    @Transactional
     public UserAccount invite(String email, String name, UserRole role, String site, String actor) {
         if (accounts.existsByEmailIgnoreCase(email)) throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Cannot issue this invitation. Check the address or contact a network administrator.");
