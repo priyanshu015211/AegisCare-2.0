@@ -63,6 +63,9 @@ public class AppointmentController {
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void update(@PathVariable String id, @Valid @RequestBody Change request) {
+        if ("completed".equals(request.status()) && user.account().getRole() == com.aegiscare.security.UserRole.RECEPTIONIST) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Reception cannot complete a visit.");
+        }
         var visit = appointments.lockVisit(user.hospitalScope(), id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
         boolean allowed = switch (request.previous()) {

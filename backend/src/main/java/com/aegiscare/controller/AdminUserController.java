@@ -46,12 +46,18 @@ public class AdminUserController {
 
     @GetMapping
     public List<UserSummary> list() {
-        return accounts.findAllByOrderByCreatedAtDesc().stream().map(AdminUserController::toSummary).toList();
+        return (user.isAdmin() ? accounts.findAllByOrderByCreatedAtDesc()
+                : accounts.findByHospitalIdOrderByCreatedAtDesc(user.requireHospitalId())).stream()
+                .filter(account -> user.isAdmin() || account.getRole() != UserRole.ADMIN).map(AdminUserController::toSummary).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UserSummary create(@Valid @RequestBody CreateUserRequest request) {
+        if (!user.isAdmin() && (request.role() == UserRole.ADMIN || request.role() == UserRole.CLINIC_ADMIN
+                || !user.requireHospitalId().equals(request.hospitalId()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Choose a staff role at your own clinic");
+        }
         String email = request.email().trim().toLowerCase();
         if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must not exceed 72 UTF-8 bytes");
@@ -82,7 +88,9 @@ public class AdminUserController {
         if (user.userId().equals(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot disable your own account");
         }
-        UserAccount account = accounts.findById(id)
+        UserAccount account = accounts.findLockedById(id)
+                .filter(target -> user.isAdmin() || (user.requireHospitalId().equals(target.getHospitalId())
+                        && target.getRole() != UserRole.ADMIN && target.getRole() != UserRole.CLINIC_ADMIN))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
         if (account.getRole() == UserRole.ADMIN && account.isEnabled()
                 && accounts.findByRoleAndEnabledTrueOrderById(UserRole.ADMIN).size() <= 1) {

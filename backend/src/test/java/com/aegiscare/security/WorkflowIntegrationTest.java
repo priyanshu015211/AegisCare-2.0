@@ -111,16 +111,16 @@ class WorkflowIntegrationTest {
         }
         sample(remote, "OUTSIDE", 96);
         visit(remote);
-        mvc.perform(get(API + "dashboard/summary").with(as(coordinator)))
+        mvc.perform(get(API + "dashboard/summary").with(as(clinician)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total_sessions").value(31))
                 .andExpect(jsonPath("$.risk_distribution.medium").value(31))
                 .andExpect(jsonPath("$.active_emergencies").value(13))
                 .andExpect(jsonPath("$.recent_activity.length()").value(8))
                 .andExpect(jsonPath("$.priority_cases.length()").value(3));
-        mvc.perform(get(API + "coordination/summary").with(as(coordinator)))
+        mvc.perform(get(API + "coordination/summary").with(as(clinician)))
                 .andExpect(jsonPath("$.active_emergencies").value(13))
                 .andExpect(jsonPath("$.pending_appointments").value(31));
-        mvc.perform(post(REVIEWS + "search").with(as(coordinator)).contentType(JSON)
+        mvc.perform(post(REVIEWS + "search").with(as(clinician)).contentType(JSON)
                         .content("{\"page\":1,\"state\":\"open\",\"query\":\"demo\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(13))
                 .andExpect(jsonPath("$.items.length()").value(3))
@@ -155,7 +155,7 @@ class WorkflowIntegrationTest {
         mvc.perform(get(API + "dashboard/summary").with(as(clinician)))
                 .andExpect(jsonPath("$.active_emergencies").value(0))
                 .andExpect(jsonPath("$.total_sessions").value(1));
-        mvc.perform(post(REVIEWS + "search").with(as(coordinator)).contentType(JSON)
+        mvc.perform(post(REVIEWS + "search").with(as(clinician)).contentType(JSON)
                         .content("{\"state\":\"resolved\",\"query\":\"\"}"))
                 .andExpect(jsonPath("$.items[0].resolvedAt").isNotEmpty());
     }
@@ -165,7 +165,7 @@ class WorkflowIntegrationTest {
         sample(local, "OLD", 40).setStartedAt(Instant.now().minus(25, ChronoUnit.HOURS));
         sample(local, "NEW", 40);
         sample(remote, "REMOTE", 40);
-        String result = mvc.perform(get(API + "analytics/volume-trend").with(as(coordinator)))
+        String result = mvc.perform(get(API + "analytics/volume-trend").with(as(clinician)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(24))
                 .andReturn().getResponse().getContentAsString();
         var rows = mapper.readTree(result);

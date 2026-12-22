@@ -1,6 +1,7 @@
 package com.aegiscare.controller;
 
 import com.aegiscare.entity.Doctor;
+import com.aegiscare.security.CurrentUserService;
 import com.aegiscare.repository.DoctorRepository;
 import com.aegiscare.repository.HospitalRepository;
 import jakarta.validation.Valid;
@@ -18,7 +19,10 @@ public class AdminDoctorController {
     private final DoctorRepository doctors;
     private final HospitalRepository hospitals;
 
-    public AdminDoctorController(DoctorRepository doctors, HospitalRepository hospitals) {
+    private final CurrentUserService user;
+
+    public AdminDoctorController(DoctorRepository doctors, HospitalRepository hospitals, CurrentUserService user) {
+        this.user = user;
         this.doctors = doctors;
         this.hospitals = hospitals;
     }
@@ -29,7 +33,8 @@ public class AdminDoctorController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, String> add(@Valid @RequestBody Entry entry) {
-        if (!hospitals.existsById(entry.hospitalId())) {
+        if ((!user.isAdmin() && !user.requireHospitalId().equals(entry.hospitalId()))
+                || !hospitals.existsById(entry.hospitalId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an existing hospital");
         }
         var doctor = new Doctor();

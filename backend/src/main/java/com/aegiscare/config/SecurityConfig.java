@@ -91,16 +91,23 @@ public class SecurityConfig {
                     auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/system/health", "/api/v1/auth/login", "/error").permitAll()
-                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/coordination/doctors",
-                                "/api/v1/coordination/appointments", "/api/v1/coordination/appointments/**")
-                        .hasAnyRole("ADMIN", "CLINICIAN", "COORDINATOR");
+                        .requestMatchers("/api/v1/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/hospitals").hasAnyRole("ADMIN", "CLINIC_ADMIN")
+                        .requestMatchers("/api/v1/admin/users", "/api/v1/admin/users/**", "/api/v1/admin/doctors")
+                            .hasAnyRole("ADMIN", "CLINIC_ADMIN")
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN");
+                    String[] scheduling = {"/api/v1/coordination/doctors", "/api/v1/coordination/appointments",
+                            "/api/v1/coordination/appointments/**"};
                     if (DeploymentPolicy.hosted(environment)) {
-                        auth.anyRequest().denyAll();
+                        auth.requestMatchers(scheduling).hasAnyRole("CLINIC_ADMIN", "RECEPTIONIST", "CLINICIAN", "COORDINATOR")
+                                .anyRequest().denyAll();
                         return;
                     }
-                    auth.requestMatchers(HttpMethod.POST, "/api/v1/ai/analyze", "/api/v1/voice/**").hasAnyRole("ADMIN", "CLINICIAN")
-                        .anyRequest().hasAnyRole("ADMIN", "CLINICIAN", "COORDINATOR");
+                    auth.requestMatchers(scheduling).hasAnyRole("ADMIN", "CLINIC_ADMIN", "RECEPTIONIST", "CLINICIAN", "COORDINATOR")
+                            .requestMatchers("/api/v1/ai/**", "/api/v1/triage/**", "/api/v1/voice/**",
+                                    "/api/v1/dashboard/**", "/api/v1/analytics/**", "/api/v1/emergency/**",
+                                    "/api/v1/coordination/queue", "/api/v1/coordination/summary").hasAnyRole("ADMIN", "CLINICIAN")
+                            .anyRequest().denyAll();
                 })
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> {

@@ -1,6 +1,7 @@
 package com.aegiscare.controller;
 
 import com.aegiscare.entity.Hospital;
+import com.aegiscare.security.CurrentUserService;
 import com.aegiscare.repository.HospitalRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -19,7 +20,12 @@ import java.util.List;
 public class AdminHospitalController {
     private final HospitalRepository hospitals;
 
-    public AdminHospitalController(HospitalRepository hospitals) { this.hospitals = hospitals; }
+    private final CurrentUserService user;
+
+    public AdminHospitalController(HospitalRepository hospitals, CurrentUserService user) {
+        this.hospitals = hospitals;
+        this.user = user;
+    }
 
     public record HospitalRequest(
             @NotBlank @Size(max = 160) String name,
@@ -39,7 +45,7 @@ public class AdminHospitalController {
 
     @GetMapping
     public List<HospitalView> list() {
-        return hospitals.findAll().stream().map(AdminHospitalController::view).toList();
+        return (user.isAdmin() ? hospitals.findAll().stream() : hospitals.findById(user.requireHospitalId()).stream()).map(AdminHospitalController::view).toList();
     }
 
     @PostMapping
