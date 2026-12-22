@@ -1,8 +1,17 @@
 import { matchesRuntime } from '../deployment';
 const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 const BASE = `${API_ORIGIN}/api/v1`;
-const namespace = `aegiscare.${import.meta.env.MODE}.${API_ORIGIN || 'proxy'}`;
-const TOKEN_KEY = `${namespace}.access_token`;
+let accessToken: string | null = null;
+let expiresAt = 0;
+let lastActivity = Date.now();
+const idleMs = 10 * 60 * 1000;
+
+// Retire Phase 1 session data on upgrade.
+try {
+  for (const key of Object.keys(sessionStorage)) {
+    if (/^aegiscare\..*(access_token|expires_at)$/.test(key)) sessionStorage.removeItem(key);
+  }
+} catch { /* Storage is optional. */ }
 
 // Probe without credentials before allowing a sign-in or restoring a session.
 export async function checkEnvironment(signal: AbortSignal): Promise<void> {
@@ -21,7 +30,7 @@ export interface AuthUser {
   id: string;
   email: string;
   fullName: string;
-  role: 'ADMIN' | 'CLINICIAN' | 'COORDINATOR';
+  role: 'ADMIN' | 'CLINIC_ADMIN' | 'RECEPTIONIST' | 'CLINICIAN' | 'COORDINATOR';
   hospitalId: string | null;
 }
 
@@ -31,7 +40,6 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
-const EXPIRES_KEY = `${namespace}.expires_at`;
 let expiryTimer: number | undefined;
 
 export class ApiError extends Error {
@@ -44,8 +52,8 @@ export class ApiError extends Error {
 
 export function clearSession(): void {
   window.clearTimeout(expiryTimer);
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(EXPIRES_KEY);
+  accessToken = null;
+  expiresAt = 0;
 }
 
 function expire(): void {
@@ -54,53 +62,75 @@ function expire(): void {
 }
 
 export function getAccessToken(): string | null {
-  const token = sessionStorage.getItem(TOKEN_KEY);
-  if (!token) return null;
-  const remaining = Number(sessionStorage.getItem(EXPIRES_KEY)) - Date.now();
-  if (!(remaining > 0)) {
-    clearSession();
-    return null;
-  }
+  if (Date.now() >= expiresAt || Date.now() - lastActivity >= idleMs) clearSession();
+  return accessToken;
+}
+
+function armExpiry(): void {
   window.clearTimeout(expiryTimer);
-  expiryTimer = window.setTimeout(expire, remaining);
-  return token;
+  if (accessToken) expiryTimer = window.setTimeout(expire, Math.max(0, Math.min(expiresAt, lastActivity + idleMs) - Date.now()));
+}
+
+export function beginSession(result: AuthResponse): void {
+  accessToken = result.accessToken;
+  lastActivity = Date.now();
+  expiresAt = lastActivity + result.expiresIn * 1000;
+  armExpiry();
+}
+
+for (const event of ['pointerdown', 'keydown']) {
+  window.addEventListener(event, () => {
+    if (!accessToken) return;
+    if (!getAccessToken()) { expire(); return; }
+    lastActivity = Date.now();
+    armExpiry();
+  }, { capture: true });
+}
+
+function logout(): void {
+  const token = accessToken;
+  clearSession();
+  if (token) {
+    void fetch(`${BASE}/auth/logout`, { method: 'POST', credentials: 'omit', redirect: 'error',
+      keepalive: true, headers: { Authorization: `Bearer ${token}` } })
+      .then(response => { if (!response.ok && response.status !== 401) throw new Error(); })
+      .catch(() => window.alert('Signed out of this tab. Server sign-out could not be confirmed. Ask an administrator to revoke other sessions.'));
+  }
 }
 
 async function request<T>(path: string, options: RequestInit = {}, audio = false): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
-  const login = path === '/auth/login';
+  const login = path.startsWith('/auth/') && path !== '/auth/me';
   const token = login ? null : getAccessToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const timeout = AbortSignal.timeout(path.startsWith('/voice/') ? 30_000 : 20_000);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, { ...options, signal, headers });
+    res = await fetch(`${BASE}${path}`, { ...options, signal, headers, credentials: 'omit', cache: 'no-store', redirect: 'error' });
   } catch {
     throw new ApiError(0, timeout.aborted ? 'Request timed out. Refresh to check the latest data.'
       : 'Cannot reach the service. Check your connection and retry.');
   }
   if (!res.ok) {
-    if (res.status === 401 && !login && token === sessionStorage.getItem(TOKEN_KEY)) expire();
+    if (res.status === 401 && !login && token === accessToken) expire();
     const body = await res.json().catch(() => null);
     const message = typeof body?.message === 'string' ? body.message : body?.error;
     const fallback = res.status === 403 ? 'Your role cannot perform this action.'
       : res.status === 503 ? 'This service is unavailable.' : 'Request failed. Please try again.';
     throw new ApiError(res.status, typeof message === 'string' ? message.slice(0, 300) : fallback);
   }
-  if (res.status === 204) return undefined as T;
+  if (res.status === 204 || res.status === 202) return undefined as T;
   return (audio ? res.blob() : res.json()) as Promise<T>;
 }
 
-async function login(email: string, password: string, signal?: AbortSignal): Promise<void> {
+async function login(email: string, password: string, signal?: AbortSignal, otp = ''): Promise<void> {
   const result = await request<AuthResponse>('/auth/login', {
-    method: 'POST', body: JSON.stringify({ email, password }), signal,
+    method: 'POST', body: JSON.stringify({ email, password, otp }), signal,
   });
   if (signal?.aborted) return;
-  sessionStorage.setItem(TOKEN_KEY, result.accessToken);
-  sessionStorage.setItem(EXPIRES_KEY, String(Date.now() + result.expiresIn * 1000));
-  getAccessToken();
+  beginSession(result);
 }
 
 export const api = {
@@ -110,7 +140,7 @@ export const api = {
   patch: <T = void>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
   login,
-  logout: clearSession,
+  logout,
   transcribeAudio: (audio: Blob, signal?: AbortSignal) => {
     const form = new FormData();
     form.append('audio', audio, 'recording.webm');

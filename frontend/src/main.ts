@@ -9,7 +9,7 @@ import { renderCoordination } from './pages/coordination';
 import { renderAnalytics } from './pages/analytics';
 import { renderAdmin } from './pages/admin';
 import { renderLanding } from './pages/landing';
-import { api, checkEnvironment, getAccessToken, type AuthUser } from './api/client';
+import { api, clearSession, checkEnvironment, getAccessToken, type AuthUser } from './api/client';
 import { renderLogin } from './pages/login';
 
 type Page = (el: HTMLElement, user: AuthUser, signal: AbortSignal) => void | Promise<void>;
@@ -98,3 +98,9 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && root.querySelector('.app-layout') && !getAccessToken()) void navigate();
 });
 void navigate();
+
+window.addEventListener('pagehide', () => {
+  page.abort();
+  clearSession();
+  root.replaceChildren();
+});
