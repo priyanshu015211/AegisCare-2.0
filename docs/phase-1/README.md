@@ -26,14 +26,16 @@ Keep counting rules and comparison windows consistent. The workbook does not rea
 Use Git, JDK 21, Maven 3.9 and Node.js 24 with npm. From a clean Git checkout of this project, run the following command.
 
 ```powershell
-node .\scripts\verify-phase1.mjs
+node .\scripts\verify-release.mjs
 ```
 
 The script builds a temporary checkout of HEAD, drops common application configuration variables, runs workbook and environment tests, installs the locked frontend dependencies, checks frontend tests and both builds, then runs Maven clean verification. It records the commit, tree, tools, migration filenames and test counts under `verification/`. The report identifies source migrations, not the state of an arbitrary database. Inspect the Flyway log for the database actually used.
 
-To require both MySQL Testcontainers checks, start Docker and run `node .\scripts\verify-phase1.mjs --require-mysql`. Missing MySQL tests then return a failure. The CI workflow requires Docker. Use isolated test accounts and a clean development machine. The script still uses your installed tools and package registries.
+To require both MySQL Testcontainers checks, start Docker and run `node .\scripts\verify-release.mjs --require-mysql`. Missing MySQL tests then return a failure. The CI workflow requires Docker. Use isolated test accounts and a clean development machine. The script still uses your installed tools and package registries.
 
 The source-only folder in an exported ZIP has no Git history. Use the supplied Git bundle or your updated clone for revision-specific checks. The offline workbook and local demo also work from the source-only folder.
+
+In the offline workbook, open the review step and choose **Import build report**. Select the generated JSON from `verification/`. Check that the revision matches your checkout and review all skipped tests. The report does not fill in any clinic approvals. You can also use the reference Build-report.json supplied with the ZIP for its bundled Git revision.
 
 ## Handoff
 

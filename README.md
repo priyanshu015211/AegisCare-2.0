@@ -118,7 +118,7 @@ cd backend
 mvn clean test
 ```
 
-The MySQL 8 Testcontainers suite runs automatically when Docker Desktop is available and is skipped when Docker is unavailable. It validates the MySQL-specific Flyway migrations, Hibernate schema validation, InnoDB table creation and UTC `Instant` persistence. To require the MySQL tests locally, start Docker and run `node scripts/verify-phase1.mjs --require-mysql` from the project root of a clean Git checkout.
+The MySQL 8 Testcontainers suite runs automatically when Docker Desktop is available and is skipped when Docker is unavailable. It validates the MySQL-specific Flyway migrations, Hibernate schema validation, InnoDB table creation and UTC `Instant` persistence. To require the MySQL tests locally, start Docker and run `node scripts/verify-release.mjs --require-mysql` from the project root of a clean Git checkout.
 
 Frontend checks:
 
