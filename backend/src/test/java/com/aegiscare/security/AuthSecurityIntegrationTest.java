@@ -196,6 +196,14 @@ class AuthSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void signingOutRevokesBothBrowsers() throws Exception {
+        String a = login("admin@test.aegiscare.local", "TestAdminPassword2026!");
+        String b = login("admin@test.aegiscare.local", "TestAdminPassword2026!");
+        mvc.perform(post("/api/v1/auth/logout").header("Authorization", bearer(a))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", bearer(b))).andExpect(status().isUnauthorized());
+    }
+
     private String login(String email, String password) throws Exception {
         String response = mvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

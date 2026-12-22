@@ -3,6 +3,7 @@ package com.aegiscare.service;
 import com.aegiscare.entity.UserAccount;
 import com.aegiscare.repository.UserAccountRepository;
 import com.aegiscare.security.JwtTokenService;
+import com.aegiscare.security.AuditTrail;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -14,13 +15,16 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService tokens;
 
-    public AuthService(UserAccountRepository accounts, PasswordEncoder passwordEncoder, JwtTokenService tokens) {
+    private final AuditTrail audit;
+
+    public AuthService(AuditTrail audit, UserAccountRepository accounts, PasswordEncoder passwordEncoder, JwtTokenService tokens) {
         this.accounts = accounts;
+        this.audit = audit;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResult login(String email, String password) {
         if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw new BadCredentialsException("Email or password is incorrect");
@@ -29,6 +33,7 @@ public class AuthService {
                 .filter(UserAccount::isEnabled)
                 .filter(candidate -> passwordEncoder.matches(password, candidate.getPasswordHash()))
                 .orElseThrow(() -> new BadCredentialsException("Email or password is incorrect"));
+        audit.change(account, account.getHospitalId(), "SIGNED_IN", account.getId());
         JwtTokenService.IssuedToken issued = tokens.issue(account);
         return new LoginResult(issued.accessToken(), issued.expiresIn(), UserView.from(account));
     }
@@ -39,6 +44,13 @@ public class AuthService {
                 .map(UserView::from)
                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.UNAUTHORIZED, "Account is disabled or no longer exists"));
+    }
+
+    @Transactional
+    public void signOut(String userId) {
+        UserAccount account = accounts.findLockedById(userId).orElseThrow();
+        account.revokeSessions();
+        audit.change(account, account.getHospitalId(), "SIGNED_OUT_ALL", userId);
     }
 
     public record LoginResult(String accessToken, long expiresIn, UserView user) { }

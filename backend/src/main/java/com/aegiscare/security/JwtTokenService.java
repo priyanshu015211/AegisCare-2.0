@@ -29,9 +29,9 @@ public class JwtTokenService {
                 .issuer("aegiscare")
                 .issuedAt(now)
                 .expiresAt(expiresAt)
-                .subject(account.getEmail())
+                .subject(account.getId())
+                .claim("version", account.getSessionVersion())
                 .claim("userId", account.getId())
-                .claim("fullName", account.getFullName())
                 .claim("roles", List.of(account.getRole().name()))
                 .claim("hospitalId", account.getHospitalId() == null ? "" : account.getHospitalId())
                 .build();

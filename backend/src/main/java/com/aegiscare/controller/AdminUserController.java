@@ -96,6 +96,7 @@ public class AdminUserController {
                 && accounts.findByRoleAndEnabledTrueOrderById(UserRole.ADMIN).size() <= 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The last active administrator cannot be disabled");
         }
+        account.revokeSessions();
         account.setEnabled(false);
         return toSummary(accounts.save(account));
     }

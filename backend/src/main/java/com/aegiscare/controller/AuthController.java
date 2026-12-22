@@ -42,6 +42,10 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout() { authService.signOut(currentUser.userId()); }
+
     @GetMapping("/me")
     public AuthService.UserView me() {
         return authService.currentUser(currentUser.userId());

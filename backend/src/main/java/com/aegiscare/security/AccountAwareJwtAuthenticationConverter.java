@@ -26,6 +26,11 @@ public class AccountAwareJwtAuthenticationConverter implements Converter<Jwt, Ab
         UserAccount account = accounts.findById(userId == null ? "" : userId)
                 .filter(UserAccount::isEnabled)
                 .orElseThrow(() -> new InvalidBearerTokenException("Account is inactive or no longer exists"));
+        if (!(jwt.getClaim("version") instanceof Number version)
+                || version.longValue() != account.getSessionVersion()
+                || !account.getId().equals(jwt.getSubject())) {
+            throw new InvalidBearerTokenException("Session has ended");
+        }
         return new JwtAuthenticationToken(jwt,
                 List.of(new SimpleGrantedAuthority("ROLE_" + account.getRole().name())),
                 account.getEmail());
