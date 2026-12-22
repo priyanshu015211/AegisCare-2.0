@@ -8,7 +8,7 @@ export function renderLogin(root: HTMLElement, signal?: AbortSignal): void {
           <span class="auth-brand-mark">A</span>
           <span><strong>AegisCare</strong><small>Care operations</small></span>
         </a>
-        <div class="auth-eyebrow">SECURE WORKSPACE</div>
+        <div class="auth-eyebrow">${import.meta.env.MODE.toUpperCase()} · SYNTHETIC DATA ONLY</div>
         <h1 id="login-title">Welcome back.</h1>
         <p class="auth-intro">Sign in with the account provided by your AegisCare administrator.</p>
         <form id="login-form" class="auth-form" novalidate>
@@ -26,7 +26,7 @@ export function renderLogin(root: HTMLElement, signal?: AbortSignal): void {
         <div class="auth-aside-copy">
           <span class="auth-aside-kicker">CARE, CONNECTED.</span>
           <h2>Keep the whole person in view.</h2>
-          <p>A shared workspace for assessment, urgent review and thoughtful care coordination.</p>
+          <p>Rehearse visit scheduling and staff handoffs using fictional records.</p>
         </div>
         <div class="auth-aside-flow" aria-label="Care workflow: listen, review, connect">
           <span>01 <b>Listen</b></span><i></i><span>02 <b>Review</b></span><i></i><span>03 <b>Connect</b></span>

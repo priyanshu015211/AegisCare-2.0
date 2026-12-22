@@ -1,3 +1,4 @@
+import { visibleInMode } from './deployment';
 import './styles/main.css';
 import './styles/workspace.css';
 import { renderShell } from './components/shell';
@@ -8,7 +9,7 @@ import { renderCoordination } from './pages/coordination';
 import { renderAnalytics } from './pages/analytics';
 import { renderAdmin } from './pages/admin';
 import { renderLanding } from './pages/landing';
-import { api, getAccessToken, type AuthUser } from './api/client';
+import { api, checkEnvironment, getAccessToken, type AuthUser } from './api/client';
 import { renderLogin } from './pages/login';
 
 type Page = (el: HTMLElement, user: AuthUser, signal: AbortSignal) => void | Promise<void>;
@@ -30,6 +31,11 @@ async function navigate(): Promise<void> {
   page = new AbortController();
   const { signal } = page;
   document.body.classList.remove('nav-open');
+  const mode = import.meta.env.MODE;
+  if (!visibleInMode(id, mode)) {
+    location.replace('#coordination');
+    return;
+  }
   if (!Object.hasOwn(routes, id)) {
     document.title = 'AegisCare — Care, connected.';
     renderLanding(root);
@@ -40,14 +46,25 @@ async function navigate(): Promise<void> {
   }
 
   window.scrollTo(0, 0);
+  root.replaceChildren();
+  try {
+    await checkEnvironment(signal);
+  } catch {
+    if (signal.aborted) return;
+    root.innerHTML = `<main class="panel m-6" role="alert">
+      <h1>Workspace unavailable</h1>
+      <p class="my-4">Check the API connection and make sure the frontend and backend use the same environment.</p>
+      <button class="button-primary" id="retry">Retry</button></main>`;
+    root.querySelector('#retry')?.addEventListener('click', navigate);
+    return;
+  }
+  if (signal.aborted) return;
   if (!getAccessToken()) {
     document.title = 'AegisCare — Care team sign in';
     renderLogin(root, signal);
     return;
   }
 
-  // Remove the previous workspace before waiting for the identity check.
-  root.querySelector('#page-content')?.replaceChildren();
   let user: AuthUser;
   try {
     user = await api.get<AuthUser>('/auth/me', signal);
@@ -64,7 +81,7 @@ async function navigate(): Promise<void> {
   }
   if (signal.aborted) return;
   if ((id === 'triage' && user.role === 'COORDINATOR') || (id === 'admin' && user.role !== 'ADMIN')) {
-    location.replace('#dashboard');
+    location.replace(mode === 'development' ? '#dashboard' : '#coordination');
     return;
   }
   document.title = `AegisCare — ${id[0].toUpperCase()}${id.slice(1)}`;

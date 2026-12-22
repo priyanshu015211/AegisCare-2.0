@@ -41,3 +41,24 @@ test('hourly chart keeps all points with a readable subset of tick labels', () =
   assert.equal(svg.match(/<circle /g)?.length, 24);
   assert.equal(svg.match(/<text /g)?.length, 7);
 });
+
+import { matchesRuntime, visibleInMode } from '../src/deployment.ts';
+
+test('build mode and deployment origin must match before authentication', () => {
+  assert.ok(matchesRuntime('development', '', 'development'));
+  assert.ok(matchesRuntime('staging', 'https://staging.test', 'staging'));
+  assert.ok(matchesRuntime('production', '', 'production'));
+  assert.ok(!matchesRuntime('production', '', 'staging'));
+  assert.ok(!matchesRuntime('preview', '', 'preview'));
+  for (const origin of ['http://api.test', 'https://api.test/path', 'https://user@api.test', '*']) {
+    assert.ok(!matchesRuntime('production', origin, 'production'));
+  }
+});
+
+test('hosted navigation exposes routine views only', () => {
+  for (const id of ['dashboard', 'triage', 'emergency', 'analytics', 'unknown']) {
+    assert.ok(!visibleInMode(id, 'staging') && !visibleInMode(id, 'production'));
+  }
+  assert.ok(visibleInMode('coordination', 'staging') && visibleInMode('admin', 'production'));
+  assert.ok(visibleInMode('triage', 'development'));
+});

@@ -1,6 +1,21 @@
+import { matchesRuntime } from '../deployment';
 const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 const BASE = `${API_ORIGIN}/api/v1`;
-const TOKEN_KEY = 'aegiscare.access_token';
+const namespace = `aegiscare.${import.meta.env.MODE}.${API_ORIGIN || 'proxy'}`;
+const TOKEN_KEY = `${namespace}.access_token`;
+
+// Probe without credentials before allowing a sign-in or restoring a session.
+export async function checkEnvironment(signal: AbortSignal): Promise<void> {
+  const mode = import.meta.env.MODE;
+  if (!matchesRuntime(mode, API_ORIGIN, mode)) throw new Error('Invalid API origin');
+  const response = await fetch(`${BASE}/system/health`, {
+    cache: 'no-store', credentials: 'omit', redirect: 'error',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+  });
+  if (!response.ok || !matchesRuntime(mode, API_ORIGIN, (await response.json()).environment)) {
+    throw new Error('Environment mismatch');
+  }
+}
 
 export interface AuthUser {
   id: string;
@@ -16,7 +31,7 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
-const EXPIRES_KEY = 'aegiscare.expires_at';
+const EXPIRES_KEY = `${namespace}.expires_at`;
 let expiryTimer: number | undefined;
 
 export class ApiError extends Error {
@@ -112,6 +127,7 @@ export interface StorageStatus {
 }
 
 export interface HealthResponse {
+  environment: string;
   status: string;
   storage: StorageStatus;
 }

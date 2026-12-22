@@ -31,14 +31,15 @@ function visitCard(visit: Visit, index: number) {
 }
 
 export async function renderCoordination(container: HTMLElement, user: AuthUser) {
+  const demo = import.meta.env.MODE === 'development';
   let page = 0;
   const path = '/coordination/appointments';
   async function load(message = '') {
     container.innerHTML = '<div class="page-loading" role="status">Loading coordination…</div>';
     try {
       const [summary, queue, doctors, visits, hospitals] = await Promise.all([
-        api.get<CoordinationSummary>('/coordination/summary'),
-        api.get<QueueItem[]>('/coordination/queue'),
+        demo ? api.get<CoordinationSummary>('/coordination/summary') : null,
+        demo ? api.get<QueueItem[]>('/coordination/queue') : null,
         api.get<Doctor[]>('/coordination/doctors'),
         api.get<PageResult<Visit>>(`${path}?page=${page}`),
         user.role === 'ADMIN' ? api.get<Hospital[]>('/admin/hospitals') : Promise.resolve([]),
@@ -46,11 +47,11 @@ export async function renderCoordination(container: HTMLElement, user: AuthUser)
       if (!visits.items.length && page > 0) { page = Math.max(0, visits.pages - 1); await load(message); return; }
       container.innerHTML = heading('Coordination', 'Manage upcoming visits and check team availability.', refreshButton) + `
         <div id="feedback"></div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+        ${summary ? `<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
           ${statTile('Open reviews', String(summary.active_emergencies), 'Emergency center')}
           ${statTile('Pending appointments', String(summary.pending_appointments), 'Awaiting confirmation')}
           ${statTile('Doctors available', `${summary.doctors_available}/${summary.doctors_total}`, 'Recorded availability')}
-        </div>
+        </div>` : ''}
         <div class="work-split">
           <div class="work-stack">
             <section class="panel">
@@ -59,13 +60,13 @@ export async function renderCoordination(container: HTMLElement, user: AuthUser)
               <div class="work-list">${visits.items.map(visitCard).join('') || '<p class="hint">No active appointments.</p>'}</div>
               ${pager(page, visits)}
             </section>
-            <section class="panel">
+            ${queue ? `<section class="panel">
               ${panelHeader('Review queue', 'Up to ten open assessments, sorted by score')}
               <div class="work-list">${queue.map(item => `<article>
                 <strong>${escapeHtml(item.patient_id)} · ${Number(item.risk_score)}/100</strong>
                 <span class="tag">${escapeHtml(item.action)}</span></article>`).join('') || '<p class="hint">No open reviews.</p>'}</div>
               <a class="text-link" href="#emergency">View emergency center →</a>
-            </section>
+            </section>` : ''}
           </div>
           <section class="panel">
             ${panelHeader('Care team', 'Doctor availability at the last refresh')}
