@@ -8,7 +8,7 @@ The proposed unit is a single outpatient service. The actual site, operating cou
 2. Walk through all three cases twice, switching roles on the second pass. Observe duplicate entry, unclear language, ambiguous ownership and work lost between shifts. Record process-level observations only.
 3. With the clinic, pick the service, languages, eligible group, timezone, opening and support hours, authority for conflicting records, downtime process and responsible people. Verify the right to pause and the escalation path.
 4. The clinic data owner and privacy reviewer should assess hosting region, access, backups, subcontractors, retention and transfers for each proposed provider. Record a decision reference or exclusion. Keep messaging and speech disconnected. Confirm local requirements before any live work.
-5. Establish a comparison period, measurement definitions, improvement targets, coverage, cost ceiling, acceptable outage, restore time and acceptable data loss. Review results by shift and language where sample sizes permit safe reporting. Long waits or lost callbacks warrant investigation even when the median improves.
+5. Establish a comparison period, measurement definitions, improvement targets, coverage, cost ceiling, acceptable outage, restore time and acceptable data loss. Review results by shift and language where sample sizes permit safe reporting. Long waits or lost callbacks warrant investigation even when the mean improves.
 6. Rebuild a clean checkout and attach the report for the exact revision. Review the completed workbook against the source records. Record the staff decision and remaining actions. A completed form alone cannot close the milestone.
 
 ## Data and responsibilities
