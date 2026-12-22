@@ -70,3 +70,12 @@ test('entry page and shared styles use local assets without third-party font req
     assert.doesNotMatch(source, /(?:@import\s+|url\(\s*|(?:href|src)\s*=\s*)['"]?(?:https?:)?\/\//i);
   }
 });
+
+import { canComplete } from '../src/visit-time.ts';
+test('only offer completion when the server has reached the start time', () => {
+  const start = '2026-12-22T10:00:00+05:30';
+  assert.ok(!canComplete(start, '2026-12-22T04:29:59.999Z'));
+  assert.ok(canComplete(start, '2026-12-22T04:30:00Z'));
+  assert.ok(!canComplete(start, ''));
+  assert.ok(!canComplete('', '2026-12-23T00:00:00Z'));
+});
