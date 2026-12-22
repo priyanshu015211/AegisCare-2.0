@@ -3,6 +3,8 @@ package com.aegiscare.controller;
 import com.aegiscare.security.CurrentUserService;
 import com.aegiscare.service.AuthService;
 import jakarta.validation.Valid;
+import com.aegiscare.security.AttemptLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -17,7 +19,10 @@ public class AuthController {
     private final AuthService authService;
     private final CurrentUserService currentUser;
 
-    public AuthController(AuthService authService, CurrentUserService currentUser) {
+    private final AttemptLimiter limits;
+
+    public AuthController(AttemptLimiter limits, AuthService authService, CurrentUserService currentUser) {
+        this.limits = limits;
         this.authService = authService;
         this.currentUser = currentUser;
     }
@@ -28,7 +33,8 @@ public class AuthController {
     ) { }
 
     @PostMapping("/login")
-    public AuthService.LoginResult login(@Valid @RequestBody LoginRequest request) {
+    public AuthService.LoginResult login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        limits.check("login", request.email(), http.getRemoteAddr(), 12);
         try {
             return authService.login(request.email(), request.password());
         } catch (BadCredentialsException ex) {
