@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 
 @RestController
@@ -19,12 +21,15 @@ public class AppointmentController {
     private final AppointmentRepository appointments;
     private final CurrentUserService user;
 
-    public AppointmentController(AppointmentRepository appointments, CurrentUserService user) {
+    private final Clock clock;
+
+    public AppointmentController(AppointmentRepository appointments, CurrentUserService user, Clock clock) {
+        this.clock = clock;
         this.appointments = appointments;
         this.user = user;
     }
 
-    public record Schedule(List<AppointmentRepository.Visit> items, long total, int pages) { }
+    public record Schedule(List<AppointmentRepository.Visit> items, long total, int pages, Instant serverTime) { }
 
     @GetMapping
     public Schedule schedule(@RequestParam(defaultValue = "0") int page) {
@@ -32,7 +37,7 @@ public class AppointmentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
         }
         var result = appointments.schedule(user.hospitalScope(), PageRequest.of(page, 8));
-        return new Schedule(result.getContent(), result.getTotalElements(), result.getTotalPages());
+        return new Schedule(result.getContent(), result.getTotalElements(), result.getTotalPages(), clock.instant());
     }
 
     public record Change(@NotNull @Pattern(regexp = "pending|confirmed") String previous,
@@ -51,6 +56,11 @@ public class AppointmentController {
         };
         if (!request.previous().equals(visit.getStatus()) || !allowed) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Check the appointment status and refresh.");
+        }
+        if ("completed".equals(request.status()) && (visit.getScheduledAt() == null
+                || visit.getScheduledAt().isAfter(clock.instant()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This visit cannot be completed before its scheduled start.");
         }
         visit.setStatus(request.status());
     }

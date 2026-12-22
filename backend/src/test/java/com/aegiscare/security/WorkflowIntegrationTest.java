@@ -223,6 +223,25 @@ class WorkflowIntegrationTest {
         mvc.perform(get(VISITS).with(as(coordinator))).andExpect(jsonPath("$.total").value(0));
     }
 
+    @Test
+    void prematureCompletionPreservesTheConfirmedVisitAndBothCalendarLocks() throws Exception {
+        var doctor = addDoctor(local, "On duty");
+        var visit = visit(local);
+        var start = Instant.now().plusSeconds(172800).truncatedTo(ChronoUnit.SECONDS);
+        visit.setScheduledAt(start);
+        visit.setStatus("confirmed");
+        visit.setDoctorId(doctor);
+        visits.saveAndFlush(visit);
+        mvc.perform(patch(VISITS + "/" + visit.getId()).with(as(coordinator)).contentType(JSON)
+                        .content("{\"previous\":\"confirmed\",\"status\":\"completed\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(
+                        "This visit cannot be completed before its scheduled start."));
+        mvc.perform(get(VISITS).with(as(coordinator))).andExpect(jsonPath("$.items[0].status").value("confirmed"))
+                .andExpect(jsonPath("$.serverTime").exists());
+        assertThat(visits.overlapping(local, doctor, "OTHER", start.minusSeconds(1800), start.plusSeconds(1800))).hasSize(1);
+        assertThat(visits.overlapping(local, "OTHER", "EXAMPLE", start.minusSeconds(1800), start.plusSeconds(1800))).hasSize(1);
+    }
+
     private String addDoctor(String facility, String name) throws Exception {
         String payload = mapper.writeValueAsString(Map.of("fullName", name, "specialty", "Example",
                 "department", "Demo", "hospitalId", facility));
