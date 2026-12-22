@@ -8,7 +8,8 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
-        changeOrigin: true,
+        // Preserve the browser host so local preview stays same-origin.
+        changeOrigin: false,
       },
     },
   },
