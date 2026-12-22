@@ -6,17 +6,7 @@ See the [workflow and API guide](../docs/WORKFLOWS.md) for reviews, scheduling, 
 
 ## Foundation
 
-- Stateless JWT bearer authentication (`POST /api/v1/auth/login`).
-- Roles: `ADMIN`, `CLINICIAN`, `COORDINATOR`.
-- Administrator-only account and hospital provisioning endpoints.
-- Hospital-level access scoping for patients, triage sessions, emergency data, dashboards, analytics, doctors and appointment summaries.
-- BCrypt password hashing (work factor 12); no public self-registration.
-- Account enabled/role state is checked against the database on each authenticated request, so disabled accounts lose access immediately.
-- MySQL 8 is the primary production datastore; Flyway owns schema migrations and Hibernate runs in `validate` mode.
-- File-backed H2 remains a development-only fallback. Production sets `AEGISCARE_REQUIRE_MYSQL=true` and fails closed if MySQL is missing or unreachable.
-- Synthetic demo records are disabled by default. Enable them only in local development.
-
-This is an application security foundation, not a clinical certification. Do not enter real patient data until deployment, privacy controls, backup/restore, audit requirements and clinical workflows have undergone appropriate review.
+JWT bearer sessions, database-backed revocation, verified staff setup and clinic scoping. See [staff setup](../docs/phase-2/SETUP.md) and the [permissions table](../docs/phase-2/ACCESS.md). Keep all patient data fictional. For persistent local storage reuse the same development signing secret between runs.
 
 ## Run locally with MySQL 8 (PowerShell)
 
@@ -72,70 +62,24 @@ Package the backend:
 mvn clean package
 ```
 
-## Authentication
+## Staff API
 
-### Login
+All paths use `/api/v1`. Send JSON with the keys shown. Protected operations require a bearer token. Keep codes, passwords and tokens out of command history.
 
-`POST /api/v1/auth/login` (public)
-
-```json
-{
-  "email": "admin@localhost.test",
-  "password": "Choose-A-Unique-Password-2026!"
-}
-```
-
-The response contains `accessToken`, `expiresIn` and a safe user profile. Send the token on protected requests:
-
-```http
-Authorization: Bearer <accessToken>
-```
-
-Access tokens expire after 30 minutes by default (`AEGISCARE_JWT_TTL_MINUTES`, maximum 120). There is currently no refresh-token flow; users sign in again when the token expires.
-
-`GET /api/v1/auth/me` returns the current account profile.
-
-### Provision a hospital (ADMIN only)
-
-`POST /api/v1/admin/hospitals` with a bearer token:
-
-```json
-{
-  "name": "AegisCare Demo Hospital",
-  "city": "Bengaluru",
-  "totalBeds": 120,
-  "currentOccupancy": 76,
-  "erCapacity": 20,
-  "erOccupancy": 11,
-  "ambulances": 3,
-  "hasEmergency": true,
-  "hasIcu": true
-}
-```
-
-### Provision staff (ADMIN only)
-
-`POST /api/v1/admin/users`:
-
-```json
-{
-  "email": "clinician@hospital.example",
-  "fullName": "Dr Example",
-  "password": "A-Unique-Password-2026!",
-  "role": "CLINICIAN",
-  "hospitalId": "<hospital-id-from-the-hospital-response>"
-}
-```
-
-Supported roles: `ADMIN`, `CLINICIAN`, `COORDINATOR`. Clinical and coordination accounts must be assigned to a hospital. There is no public registration endpoint. Administrators can list accounts with `GET /api/v1/admin/users` and disable an account with `PATCH /api/v1/admin/users/{id}/disable`.
-
-## Hospital-level data access
-
-- `ADMIN` can access records across the network.
-- `CLINICIAN` and `COORDINATOR` accounts can access data assigned to their hospital only.
-- New patient and triage records are tagged with a hospital and creator ID.
-- A staff account cannot reuse a patient code belonging to another hospital; the API returns `404` rather than disclosing the other facility's record.
-- Existing records are backfilled to the first configured hospital during migration where possible. Review historical data assignments before using a migrated database for real workflows.
+| Request | Inputs or effect |
+| --- | --- |
+| POST `/auth/login` | email, password, otp. Hosted sign-in requires six digits. |
+| GET `/auth/me` | Current account and grants |
+| POST `/auth/logout` | Revoke all sessions for this account |
+| POST `/auth/request-reset` | email. Generic acceptance for well-formed requests within limits |
+| POST `/auth/prepare` | code. Returns exchange and, on enrollment only, an authenticator secret |
+| POST `/auth/finish` | exchange, password, otp. Session and, on enrollment, recovery codes |
+| POST `/auth/replace-device` | email, password, recoveryCode. Continue through the mailbox |
+| GET or POST `/admin/users` | List staff in scope or invite with email, fullName, role and hospitalId |
+| PATCH `/admin/users/{id}/role` | role. Invalidates prior sessions |
+| PATCH `/admin/users/{id}/revoke` or `/disable` under the same user | End sessions or disable access |
+| GET `/admin/audit` | Restricted event page. Optional before sequence |
+| GET `/admin/audit/verify` | Network operator only. Check event chain and head |
 
 ## Database and migrations
 
@@ -144,7 +88,7 @@ Supported roles: `ADMIN`, `CLINICIAN`, `COORDINATOR`. Clinical and coordination 
 - The storage initializer selects the MySQL-specific Flyway location for `jdbc:mysql:` connections.
 - MySQL uses `DATETIME(6)` for `Instant` fields and Hibernate JDBC time zone is set to UTC.
 - Flyway owns schema evolution; `spring.jpa.hibernate.ddl-auto=validate` prevents Hibernate from silently changing the schema.
-- A new, empty MySQL database runs V1, V2 and V3. MySQL baselining is disabled so the migration chain cannot be applied blindly to an unknown pre-existing schema.
+- A new, empty MySQL database runs V1 through V6. MySQL baselining is disabled so the migration chain cannot be applied blindly to an unknown pre-existing schema.
 
 This is a new MySQL database target. Existing PostgreSQL/H2 data is not automatically converted. Plan and test a separate export/transform/import if historical records must be retained.
 
