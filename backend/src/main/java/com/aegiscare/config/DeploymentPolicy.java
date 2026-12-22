@@ -32,6 +32,10 @@ public final class DeploymentPolicy {
         String key = value(env, "aegiscare.security.jwt.secret");
         require(key.getBytes(StandardCharsets.UTF_8).length >= 32 && !key.startsWith("REPLACE_"),
                 "Supply a unique signing key of at least 32 bytes.");
+        String mfa = value(env, "AEGISCARE_MFA_KEY");
+        String audit = value(env, "AEGISCARE_AUDIT_KEY");
+        require(validKey(mfa) && validKey(audit) && !mfa.equals(audit) && !mfa.equals(key) && !audit.equals(key),
+                "Set independent Base64 keys (32 random bytes each) for MFA and audit.");
         for (String origin : value(env, "aegiscare.cors.allowed-origins").split(",", -1)) {
             require(isOrigin(origin.trim()), "Set explicit HTTPS frontend origins without a path or wildcard.");
         }
@@ -42,6 +46,15 @@ public final class DeploymentPolicy {
         require(url.startsWith("jdbc:mysql://") && !value(env, "AEGISCARE_MYSQL_USERNAME").isEmpty()
                 && !value(env, "AEGISCARE_MYSQL_PASSWORD").isEmpty(), "Supply the three MySQL settings.");
         return mode;
+    }
+
+    private static boolean validKey(String key) {
+        try {
+            byte[] bytes = java.util.Base64.getDecoder().decode(key);
+            return bytes.length == 32 && java.util.Base64.getEncoder().encodeToString(bytes).equals(key);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static boolean enabled(Environment env, String name) {
