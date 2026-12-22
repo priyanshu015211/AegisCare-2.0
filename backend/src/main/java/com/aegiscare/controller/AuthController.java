@@ -29,16 +29,16 @@ public class AuthController {
 
     public record LoginRequest(
             @NotBlank @Email @Size(max = 320) String email,
-            @NotBlank @Size(max = 72) String password
+            @NotBlank @Size(max = 72) String password, @Size(max = 6) String otp
     ) { }
 
     @PostMapping("/login")
     public AuthService.LoginResult login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
         limits.check("login", request.email(), http.getRemoteAddr(), 12);
         try {
-            return authService.login(request.email(), request.password());
+            return authService.login(request.email(), request.password(), request.otp());
         } catch (BadCredentialsException ex) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email or password is incorrect");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Check your email, password and authenticator code");
         }
     }
 
