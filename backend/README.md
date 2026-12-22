@@ -148,27 +148,10 @@ Supported roles: `ADMIN`, `CLINICIAN`, `COORDINATOR`. Clinical and coordination 
 
 This is a new MySQL database target. Existing PostgreSQL/H2 data is not automatically converted. Plan and test a separate export/transform/import if historical records must be retained.
 
-## Production environment (Render)
+## Runtime profiles
 
-The root `render.yaml` defines a private MySQL 8 service with a persistent disk and a Spring Boot web service. Configure these values through Render's environment and secret management:
-
-| Variable | Required value |
-|---|---|
-| `AEGISCARE_REQUIRE_MYSQL` | `true` |
-| `AEGISCARE_MYSQL_JDBC_URL` | `jdbc:mysql://aegiscare-mysql:3306/aegiscare?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&sslMode=REQUIRED` |
-| `AEGISCARE_MYSQL_USERNAME` | Render-generated service reference to `MYSQL_USER` |
-| `AEGISCARE_MYSQL_PASSWORD` | Render-generated service reference to `MYSQL_PASSWORD` |
-| `AEGISCARE_JWT_SECRET` | Unique random secret, at least 32 bytes |
-| `AEGISCARE_DEMO_DATA` | `false` |
-| `AEGISCARE_CORS_ALLOWED_ORIGINS` | Exact production Vercel origin |
-| `AEGISCARE_BOOTSTRAP_ADMIN_ENABLED` | `true` only for initial provisioning; set `false` after account creation |
-| `AEGISCARE_BOOTSTRAP_ADMIN_EMAIL` | Initial admin email |
-| `AEGISCARE_BOOTSTRAP_ADMIN_PASSWORD` | Unique 12–72 byte password |
-
-The database service and API must be in the same Render workspace and region. The MySQL endpoint is private; do not publish port 3306. Wait for MySQL to become live before relying on the API deployment. Render supplies `PORT` to the API container.
-
-Set the Vercel frontend variable `VITE_API_BASE_URL` to the Render API origin (no `/api/v1` suffix). Add that exact Vercel origin to `AEGISCARE_CORS_ALLOWED_ORIGINS`. Disable bootstrap administrator creation after first login.
+Follow the [environment guide](../docs/phase-1/environments.md) for matched frontend builds, isolated MySQL settings and hosted restrictions. The container defaults to staging. Production rejects automatic administrator creation.
 
 ## Health check
 
-`GET /api/v1/system/health` is public and checks the live database connection. It returns HTTP 503 until initialization finishes. It reports HTTP 503 with `status: degraded` and `storage.connected: false` when the database query fails. In MySQL production mode, the storage mode is reported as `mysql`.
+`GET /api/v1/system/health` reports the runtime environment, is public and checks the live database connection. It returns HTTP 503 until initialization finishes. It reports HTTP 503 with `status: degraded` and `storage.connected: false` when the database query fails. In MySQL production mode, the storage mode is reported as `mysql`.

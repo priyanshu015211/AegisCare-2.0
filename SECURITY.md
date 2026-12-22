@@ -5,13 +5,15 @@ This repository contains an initial application-security baseline for the AegisC
 ## Authentication
 
 - Staff authenticate through `POST /api/v1/auth/login`.
-- The backend issues a short-lived signed JWT (30 minutes by default; configurable up to 120 minutes).
+- The backend issues a short-lived signed JWT (30 minutes in development, 20 in staging and 15 in production by default).
 - Passwords are stored with BCrypt (work factor 12); plaintext passwords are never persisted.
 - There is no public self-registration route. An administrator provisions staff accounts.
-- The initial administrator can be created from environment variables with `AEGISCARE_BOOTSTRAP_ADMIN_ENABLED=true`. Disable this setting after first-time provisioning.
+- In development or staging the initial administrator can be created from environment variables with `AEGISCARE_BOOTSTRAP_ADMIN_ENABLED=true`. Disable this setting after first-time provisioning.
 - The backend resolves the account from the database on each authenticated request. Disabled or deleted accounts are rejected, and role changes take effect without waiting for a token to expire.
 
 ## Roles and access boundaries
+
+The following table describes the development workspace. [Hosted profiles](docs/phase-1/environments.md) restrict these roles to authentication, scheduling, the roster and authorized administration. Production rejects bootstrap provisioning. Clinical use is pending review.
 
 | Role | Intended access |
 |---|---|
@@ -23,7 +25,7 @@ Non-administrator reads are filtered to the account's assigned hospital. New pat
 
 ## Data handling
 
-Use synthetic data only. Voice input sends audio for transcription. Playback sends the explanation and follow-up text for synthesis. The interface prompts before either action. The local demo starts without a provider key. Restrict any configured key to the intended services and environments.
+Use synthetic data only. In the development prototype, voice input sends audio for transcription. Playback sends the explanation and follow-up text for synthesis. The interface prompts before either action. The local demo starts without a provider key. Restrict any configured key to the intended services and environments.
 
 Review actions store timestamps and staff references. They do not provide a general audit log. All hospital users can manage appointments in their scope. The staff directory and the scheduling roster are separate. Disabling a user revokes application access on the next authenticated request. It does not remove a roster entry.
 
@@ -53,4 +55,4 @@ This is a prototype foundation. Before handling real patient information, the pr
 - end-to-end deployment testing and accessibility review;
 - clinical governance and validation of triage protocols. The current `RiskScoringService` is a demonstration rule set and must not guide clinical decisions.
 
-The public health endpoint reveals only service/storage connectivity. It does not reveal credentials or patient information.
+The public health endpoint reports the environment, readiness and storage connectivity. It does not reveal credentials or patient information.
