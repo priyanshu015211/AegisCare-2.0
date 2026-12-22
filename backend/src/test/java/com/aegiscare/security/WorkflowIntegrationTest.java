@@ -242,6 +242,20 @@ class WorkflowIntegrationTest {
         assertThat(visits.overlapping(local, "OTHER", "EXAMPLE", start.minusSeconds(1800), start.plusSeconds(1800))).hasSize(1);
     }
 
+    @Test
+    void historyIncludesOnlyMatchingClosedVisitsAtThisSite() throws Exception {
+        var closed = visit(local);
+        closed.setStatus("completed");
+        visit(remote).setStatus("cancelled");
+        visit(local);
+        visits.flush();
+        mvc.perform(post(VISITS + "/history/search").with(as(coordinator)).contentType(JSON)
+                .content("{\"reference\":\"EXAMPLE\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(closed.getId()));
+        mvc.perform(post(VISITS + "/history/search").with(as(coordinator)).contentType(JSON)
+                .content("{\"reference\":\"OTHER\"}")).andExpect(jsonPath("$.total").value(0));
+    }
+
     private String addDoctor(String facility, String name) throws Exception {
         String payload = mapper.writeValueAsString(Map.of("fullName", name, "specialty", "Example",
                 "department", "Demo", "hospitalId", facility));

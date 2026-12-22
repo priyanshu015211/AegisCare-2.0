@@ -12,6 +12,11 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import java.time.Instant;
 import java.util.List;
 
@@ -22,8 +27,10 @@ public class AppointmentController {
     private final CurrentUserService user;
 
     private final Clock clock;
+    private final JdbcTemplate db;
 
-    public AppointmentController(AppointmentRepository appointments, CurrentUserService user, Clock clock) {
+    public AppointmentController(AppointmentRepository appointments, CurrentUserService user, Clock clock, JdbcTemplate db) {
+        this.db = db;
         this.clock = clock;
         this.appointments = appointments;
         this.user = user;
@@ -40,8 +47,17 @@ public class AppointmentController {
         return new Schedule(result.getContent(), result.getTotalElements(), result.getTotalPages(), clock.instant());
     }
 
+    public record Search(@NotNull @Size(max = 64) String reference, @Min(0) @Max(1000000) int page) { }
+
+    @PostMapping("/history/search")
+    public Schedule history(@RequestBody @Valid Search search) {
+        var result = appointments.history(user.hospitalScope(), search.reference().trim(), PageRequest.of(search.page(), 8));
+        return new Schedule(result.getContent(), result.getTotalElements(), result.getTotalPages(), clock.instant());
+    }
+
     public record Change(@NotNull @Pattern(regexp = "pending|confirmed") String previous,
-                         @NotNull @Pattern(regexp = "confirmed|completed|cancelled") String status) { }
+                         @NotNull @Pattern(regexp = "confirmed|completed|cancelled") String status,
+                         @Pattern(regexp = "patient_request|clinic_change|entered_in_error|unspecified") String reason) { }
 
     @PatchMapping("/{id}")
     @Transactional
@@ -62,6 +78,16 @@ public class AppointmentController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This visit cannot be completed before its scheduled start.");
         }
+        String reason = switch (request.status()) {
+            case "completed" -> "visit_finished";
+            case "confirmed" -> "booking_confirmed";
+            default -> request.reason() == null ? "unspecified" : request.reason();
+        };
+        db.update("""
+                insert into appointment_changes(id, appointment_id, actor_id, previous_status, next_status, reason, changed_ms)
+                values (?, ?, ?, ?, ?, ?, ?)
+                """, UUID.randomUUID().toString(), id, user.userId(), request.previous(), request.status(),
+                reason, clock.millis());
         visit.setStatus(request.status());
     }
 }
