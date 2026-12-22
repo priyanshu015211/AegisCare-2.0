@@ -94,6 +94,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/request-reset", "/api/v1/auth/prepare",
+                                "/api/v1/auth/finish", "/api/v1/auth/replace-device").permitAll()
                         .requestMatchers("/api/v1/system/health", "/api/v1/auth/login", "/error").permitAll()
                         .requestMatchers("/api/v1/auth/me", "/api/v1/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/hospitals", "/api/v1/admin/audit").hasAnyRole("ADMIN", "CLINIC_ADMIN")
