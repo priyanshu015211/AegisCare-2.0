@@ -14,6 +14,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/system")
 public class SystemController {
+    @Value("${aegiscare.runtime:development}") private String runtime;
     private final JdbcTemplate jdbcTemplate;
     private final ApplicationAvailability availability;
     @Value("${aegiscare.storage.mode:unknown}") private String storageMode;
@@ -35,6 +36,7 @@ public class SystemController {
         // HTTP can accept requests before the bootstrap and demo data runners finish.
         boolean ready = connected && availability.getReadinessState() == ReadinessState.ACCEPTING_TRAFFIC;
         return ResponseEntity.status(ready ? 200 : 503).body(Map.of(
+                "environment", runtime,
                 "status", !connected ? "degraded" : ready ? "ok" : "unavailable",
                 "storage", Map.of("mode", storageMode, "detail", storageDetail, "connected", connected)));
     }

@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -76,7 +77,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment,
                                              AccountAwareJwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
         return http
                 .cors(Customizer.withDefaults())
@@ -86,12 +87,21 @@ public class SecurityConfig {
                         .frameOptions(frame -> frame.deny())
                         .contentTypeOptions(Customizer.withDefaults())
                         .referrerPolicy(referrer -> referrer.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
-                .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> {
+                    auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/system/health", "/api/v1/auth/login", "/error").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ai/analyze", "/api/v1/voice/**").hasAnyRole("ADMIN", "CLINICIAN")
-                        .anyRequest().hasAnyRole("ADMIN", "CLINICIAN", "COORDINATOR"))
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/coordination/doctors",
+                                "/api/v1/coordination/appointments", "/api/v1/coordination/appointments/**")
+                        .hasAnyRole("ADMIN", "CLINICIAN", "COORDINATOR");
+                    if (DeploymentPolicy.hosted(environment)) {
+                        auth.anyRequest().denyAll();
+                        return;
+                    }
+                    auth.requestMatchers(HttpMethod.POST, "/api/v1/ai/analyze", "/api/v1/voice/**").hasAnyRole("ADMIN", "CLINICIAN")
+                        .anyRequest().hasAnyRole("ADMIN", "CLINICIAN", "COORDINATOR");
+                })
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> {
                             response.setStatus(401);
