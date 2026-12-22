@@ -32,6 +32,9 @@ public final class DeploymentPolicy {
         String key = value(env, "aegiscare.security.jwt.secret");
         require(key.getBytes(StandardCharsets.UTF_8).length >= 32 && !key.startsWith("REPLACE_"),
                 "Supply a unique signing key of at least 32 bytes.");
+        for (String field : new String[]{"HOST", "USER", "PASSWORD", "FROM"}) {
+            require(!value(env, "AEGISCARE_SMTP_" + field).isBlank(), "Configure the staff mail service.");
+        }
         String mfa = value(env, "AEGISCARE_MFA_KEY");
         String audit = value(env, "AEGISCARE_AUDIT_KEY");
         require(validKey(mfa) && validKey(audit) && !mfa.equals(audit) && !mfa.equals(key) && !audit.equals(key),

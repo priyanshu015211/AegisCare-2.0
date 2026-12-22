@@ -11,6 +11,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DeploymentPolicyTest {
     private MockEnvironment staging() {
         var env = new MockEnvironment()
+                .withProperty("AEGISCARE_SMTP_HOST", "mail.example.test")
+                .withProperty("AEGISCARE_SMTP_USER", "synthetic")
+                .withProperty("AEGISCARE_SMTP_PASSWORD", "synthetic")
+                .withProperty("AEGISCARE_SMTP_FROM", "staff@example.test")
                 .withProperty("AEGISCARE_MFA_KEY", java.util.Base64.getEncoder().encodeToString("m".repeat(32).getBytes()))
                 .withProperty("AEGISCARE_AUDIT_KEY", java.util.Base64.getEncoder().encodeToString("a".repeat(32).getBytes()))
                 .withProperty("aegiscare.storage.require-mysql", "true")
