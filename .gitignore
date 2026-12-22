@@ -21,3 +21,8 @@ Thumbs.db
 
 # Test coverage
 coverage/
+
+# Local clinic review exports
+AegisCare-draft*.json
+AegisCare-example*.json
+/verification/
