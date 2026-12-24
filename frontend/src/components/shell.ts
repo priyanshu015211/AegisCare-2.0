@@ -1,3 +1,4 @@
+import { canOpen } from '../deployment';
 import type { AuthUser, HealthResponse } from '../api/client';
 import { api } from '../api/client';
 import { escapeHtml } from './ui';
@@ -29,6 +30,10 @@ export function renderShell(root: HTMLElement, activeId: string, user: AuthUser,
   const main = document.createElement('div');
   main.className = 'app-main';
   main.appendChild(buildTopbar(activeId, signal));
+  const banner = document.createElement('div');
+  banner.className = 'environment-label';
+  banner.textContent = `${import.meta.env.MODE} · Synthetic data only`;
+  main.appendChild(banner);
   const content = document.createElement('main');
   content.id = 'page-content';
   content.className = 'page-content';
@@ -67,10 +72,9 @@ export function renderShell(root: HTMLElement, activeId: string, user: AuthUser,
 function buildSidebar(activeId: string, user: AuthUser): HTMLElement {
   const aside = document.createElement('aside');
   aside.className = 'app-sidebar';
-  const visibleItems = NAV_ITEMS.filter(item =>
-    (item.id !== 'triage' || user.role !== 'COORDINATOR') && (item.id !== 'admin' || user.role === 'ADMIN'));
-  const roleLabel = user.role === 'ADMIN' ? 'Administrator'
-    : user.role === 'CLINICIAN' ? 'Clinician' : 'Care coordinator';
+  const visibleItems = NAV_ITEMS.filter(item => canOpen(item.id, user.role, import.meta.env.MODE));
+  const roleLabel = { ADMIN: 'Network operator', CLINIC_ADMIN: 'Clinic administrator',
+    CLINICIAN: 'Clinician', COORDINATOR: 'Care coordinator', RECEPTIONIST: 'Reception' }[user.role];
   const initials = user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   aside.innerHTML = `
     <a class="brand-lockup" href="#home" aria-label="Return to AegisCare home">
@@ -79,7 +83,7 @@ function buildSidebar(activeId: string, user: AuthUser): HTMLElement {
     </a>
     <div class="sidebar-context"><span class="context-dot"></span> ${user.role === 'ADMIN' ? 'HEALTH NETWORK' : 'ASSIGNED FACILITY'}</div>
     <nav class="sidebar-nav" aria-label="Main navigation">
-      ${(['Workspace', 'Insights'] as const).map(group => `
+      ${(['Workspace', 'Insights'] as const).filter(group => visibleItems.some(item => item.group === group)).map(group => `
         <div class="nav-group">
           <div class="nav-group-label">${group}</div>
           ${visibleItems.filter(item => item.group === group).map(item => `
@@ -94,7 +98,7 @@ function buildSidebar(activeId: string, user: AuthUser): HTMLElement {
     <div class="sidebar-footer">
       <div class="profile-avatar">${escapeHtml(initials || 'AC')}</div>
       <div class="profile-copy"><strong>${escapeHtml(user.fullName)}</strong><small>${escapeHtml(roleLabel)}</small></div>
-      <button type="button" class="profile-menu" id="sign-out" aria-label="Sign out" title="Sign out">↗</button>
+      <button type="button" class="profile-menu" id="sign-out" aria-label="Sign out" title="Sign out on all devices">↗</button>
     </div>
   `;
   return aside;

@@ -25,6 +25,7 @@ public class StorageDataSourceInitializer
     @Override
     public void initialize(ConfigurableApplicationContext ctx) {
         ConfigurableEnvironment env = ctx.getEnvironment();
+        String mode = DeploymentPolicy.validate(env);
         String explicitUrl = env.getProperty("spring.datasource.url");
         String explicitUser = env.getProperty("spring.datasource.username");
         String explicitPassword = env.getProperty("spring.datasource.password");
@@ -32,6 +33,7 @@ public class StorageDataSourceInitializer
         boolean requireMysql = env.getProperty("aegiscare.storage.require-mysql", Boolean.class, false);
         Map<String, Object> properties = new HashMap<>();
 
+        properties.put("aegiscare.runtime", mode);
         if (explicitUrl != null && !explicitUrl.isBlank()) {
             boolean mysqlUrl = explicitUrl.startsWith(MYSQL_PREFIX);
             if (requireMysql && (!mysqlUrl || isBlank(explicitUser) || isBlank(explicitPassword)

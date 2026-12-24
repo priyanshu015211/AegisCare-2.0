@@ -2,10 +2,14 @@ package com.aegiscare.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.aegiscare.security.AccountAwareJwtAuthenticationConverter;
+import com.aegiscare.security.AuditTrail;
+import com.aegiscare.security.AccessAuditFilter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -76,9 +80,10 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment, AuditTrail audit,
                                              AccountAwareJwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
         return http
+                .addFilterAfter(new AccessAuditFilter(audit), BearerTokenAuthenticationFilter.class)
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -86,12 +91,30 @@ public class SecurityConfig {
                         .frameOptions(frame -> frame.deny())
                         .contentTypeOptions(Customizer.withDefaults())
                         .referrerPolicy(referrer -> referrer.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
-                .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> {
+                    auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/request-reset", "/api/v1/auth/prepare",
+                                "/api/v1/auth/finish", "/api/v1/auth/replace-device").permitAll()
                         .requestMatchers("/api/v1/system/health", "/api/v1/auth/login", "/error").permitAll()
-                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ai/analyze", "/api/v1/voice/**").hasAnyRole("ADMIN", "CLINICIAN")
-                        .anyRequest().hasAnyRole("ADMIN", "CLINICIAN", "COORDINATOR"))
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/logout").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/hospitals", "/api/v1/admin/audit").hasAnyRole("ADMIN", "CLINIC_ADMIN")
+                        .requestMatchers("/api/v1/admin/users", "/api/v1/admin/users/**", "/api/v1/admin/doctors")
+                            .hasAnyRole("ADMIN", "CLINIC_ADMIN")
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN");
+                    String[] scheduling = {"/api/v1/coordination/doctors", "/api/v1/coordination/appointments",
+                            "/api/v1/coordination/appointments/**"};
+                    if (DeploymentPolicy.hosted(environment)) {
+                        auth.requestMatchers(scheduling).hasAnyRole("CLINIC_ADMIN", "RECEPTIONIST", "CLINICIAN", "COORDINATOR")
+                                .anyRequest().denyAll();
+                        return;
+                    }
+                    auth.requestMatchers(scheduling).hasAnyRole("ADMIN", "CLINIC_ADMIN", "RECEPTIONIST", "CLINICIAN", "COORDINATOR")
+                            .requestMatchers("/api/v1/ai/**", "/api/v1/triage/**", "/api/v1/voice/**",
+                                    "/api/v1/dashboard/**", "/api/v1/analytics/**", "/api/v1/emergency/**",
+                                    "/api/v1/coordination/queue", "/api/v1/coordination/summary").hasAnyRole("ADMIN", "CLINICIAN")
+                            .anyRequest().denyAll();
+                })
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint((request, response, exception) -> {
                             response.setStatus(401);

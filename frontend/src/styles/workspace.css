@@ -46,3 +46,32 @@
 .schedule-form { background: #f2f8f8; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
 #page-content .schedule-form summary { font-size: 14px; font-weight: 600; color: #06666a; cursor: pointer; }
 .form-feedback:empty { display: none; }
+
+.environment-label {
+  color: #2d4f44;
+  background: #e8f2ed;
+  font: 600 0.75rem/1.4 system-ui, sans-serif;
+  text-align: center;
+  padding: 0.4rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.access-card .auth-brand { margin-bottom: 28px; }
+.access-card .auth-intro { margin-bottom: 18px; color: #465d56; }
+.access-links { display: grid; gap: 4px; margin-top: 14px; justify-items: start; }
+.access-links button { min-height: 36px; color: #145443; text-decoration: underline; font-size: 14px; }
+.access-card .auth-footnote, .access-card .auth-eyebrow { color: #405a53; }
+.setup-secret, .access-note {
+  display: block; white-space: pre-wrap; font-size: 14px; line-height: 1.75; color: #183d32;
+  padding: 14px; border-radius: 12px; background: #e7f3ee; margin: 10px 0; overflow-wrap: anywhere;
+}
+.cancel-reason { max-width: 100%; padding: 7px; font-size: 12px; border: 1px solid #b0c6be; border-radius: 8px; }
+.work-list article.account-card { align-items: flex-start; flex-direction: column; }
+.account-card > div, .account-card small { max-width: 100%; overflow-wrap: anywhere; }
+.account-card .tag { display: inline-block; margin-top: 7px; }
+.access-actions { width: 100%; }
+.access-actions summary { cursor: pointer; font-size: 14px; font-weight: 650; color: #164f42; }
+.access-actions .field { margin: 12px 0; }
+.access-actions button { margin: 6px 5px 0 0; }
+button[hidden] { display: none !important; }

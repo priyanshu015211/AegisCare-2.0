@@ -1,6 +1,8 @@
 package com.aegiscare.controller;
 
 import com.aegiscare.entity.Hospital;
+import com.aegiscare.security.CurrentUserService;
+import com.aegiscare.security.AuditTrail;
 import com.aegiscare.repository.HospitalRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -19,7 +21,14 @@ import java.util.List;
 public class AdminHospitalController {
     private final HospitalRepository hospitals;
 
-    public AdminHospitalController(HospitalRepository hospitals) { this.hospitals = hospitals; }
+    private final CurrentUserService user;
+    private final AuditTrail audit;
+
+    public AdminHospitalController(AuditTrail audit, HospitalRepository hospitals, CurrentUserService user) {
+        this.hospitals = hospitals;
+        this.user = user;
+        this.audit = audit;
+    }
 
     public record HospitalRequest(
             @NotBlank @Size(max = 160) String name,
@@ -39,10 +48,11 @@ public class AdminHospitalController {
 
     @GetMapping
     public List<HospitalView> list() {
-        return hospitals.findAll().stream().map(AdminHospitalController::view).toList();
+        return (user.isAdmin() ? hospitals.findAll().stream() : hospitals.findById(user.requireHospitalId()).stream()).map(AdminHospitalController::view).toList();
     }
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     @ResponseStatus(HttpStatus.CREATED)
     public HospitalView create(@Valid @RequestBody HospitalRequest request) {
         if (request.currentOccupancy() > request.totalBeds()) {
@@ -61,7 +71,9 @@ public class AdminHospitalController {
         hospital.setAmbulances(request.ambulances());
         hospital.setHasEmergency(request.hasEmergency());
         hospital.setHasIcu(request.hasIcu());
-        return view(hospitals.save(hospital));
+        hospital = hospitals.save(hospital);
+        audit.change(user.account(), hospital.getId(), "CLINIC_CREATED", hospital.getId());
+        return view(hospital);
     }
 
     public record OccupancyRequest(
@@ -83,6 +95,7 @@ public class AdminHospitalController {
         }
         hospital.setCurrentOccupancy(request.currentOccupancy());
         hospital.setErOccupancy(request.erOccupancy());
+        audit.change(user.account(), hospital.getId(), "OCCUPANCY_EDITED", hospital.getId());
         return view(hospital);
     }
 

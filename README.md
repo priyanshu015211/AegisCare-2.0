@@ -1,6 +1,18 @@
-# AegisCare 2.0 — Connected healthcare operations
+# AegisCare 2.0 · Routine visit coordination
 
-AegisCare is a healthcare coordination prototype focused on connected patient journeys: assessment, emergency visibility, facility coordination and operational analytics. It is not a diagnostic device or a substitute for clinical judgement.
+This Phases 1 and 2 release supports workflow review, staff enrollment and synthetic scheduling rehearsals for a single outpatient service. Keep real patient information out. Clinic decisions and a later release review are still required.
+
+## Start Phase 1
+
+Open [tools/phase1/index.html](tools/phase1/index.html) from the extracted folder. The offline workbook covers three walkthroughs, clinic scope, ownership, aggregate measures and review evidence. Choose **Try an example** to explore the figures. No server or sign-in is required.
+
+- [Phase 1 instructions and build verification](docs/phase-1/README.md)
+- [Draft workflow](docs/phase-1/workflow.md) and [decision checklist](docs/phase-1/decisions.md)
+- [Development, staging and production](docs/phase-1/environments.md)
+
+## Set up Phase 2
+
+Read [first operator setup and upgrades](docs/phase-2/SETUP.md), [permissions and audit checks](docs/phase-2/ACCESS.md) and [privacy decisions](docs/phase-2/PRIVACY.md). Hosted scheduling uses existing patients only. Registration is a later milestone. Completion requires a confirmed appointment whose scheduled start has arrived.
 
 ## Start a local demo
 
@@ -10,14 +22,14 @@ Install a JDK 21, Maven 3.9 and Node.js 24 with npm. From the project root, run 
 node scripts/demo.mjs
 ```
 
-Open the printed URL and use the temporary administrator credentials shown in your terminal. The demo uses disposable, in-memory H2 and synthetic data. Press Ctrl+C to stop. All demo changes disappear on exit. For persistent data, follow the MySQL instructions below.
+Open the printed URL and use the temporary administrator credentials shown in your terminal. The demo uses disposable, in-memory H2 and synthetic data. Press Ctrl+C to stop. The demo database disappears on exit. Remove any local invitation files in `backend/data/mailbox` after use. For persistent data, follow the MySQL instructions below.
 
 Follow the [walkthrough and API guide](docs/WORKFLOWS.md) to register a hospital, create a staff account, review a flagged assessment, schedule a visit and check role restrictions.
 
-## Updated capabilities
+## Development demo capabilities
 
 - Administrators can create hospitals, update occupancy, add doctors, provision staff and disable accounts from the interface.
-- The emergency center supports search, pagination, acknowledgement, resolution and a history view. Coordinators have read-only access to reviews.
+- The emergency center supports search, pagination, acknowledgement, resolution and a history view. Only development administrators and clinicians can access reviews.
 - Staff can book, confirm, complete and cancel visits. The API checks for overlaps with the same patient or doctor.
 - The dashboard counts all records in scope. The trend shows 24 UTC hourly buckets with missing hours filled in.
 - Voice input and playback are optional. Choosing either action requests permission before sending content to Google Cloud.
@@ -32,20 +44,9 @@ Follow the [walkthrough and API guide](docs/WORKFLOWS.md) to register a hospital
 - **Authentication:** JWT bearer tokens, BCrypt password hashing and role-based access control
 - **Hosting target:** Vercel (frontend) + Render (Spring Boot API and private MySQL 8 service)
 
-## Phase 1: production foundation
+## Engineering foundation
 
-- Stateless JWT authentication and an account-aware token converter.
-- `ADMIN`, `CLINICIAN` and `COORDINATOR` roles.
-- Administrator-only hospital and staff account provisioning; there is no public registration.
-- Hospital-level scoping for patient and triage records and derived dashboard, emergency, coordination and analytics views.
-- New records retain hospital and creator identifiers.
-- Flyway owns schema evolution; Hibernate uses `ddl-auto=validate`.
-- MySQL 8 is the production persistence target. Production waits briefly for MySQL startup and then fails closed if it remains unavailable.
-- File-backed H2 is development-only and never used in production.
-- Demo data is disabled by default and must be explicitly enabled for local development.
-- Frontend sign-in, session-only token storage, sign-out and automatic redirect after token expiry/invalidity.
-- Configurable frontend API origin and explicit backend CORS origins.
-- H2-backed security integration tests plus an optional real-MySQL Testcontainers integration test.
+Flyway owns V1–V6 for MySQL and development H2. Hosted profiles require dedicated MySQL, independent keys, authenticated staff SMTP and a matching frontend. The browser keeps its session in memory. Network setup and site scheduling use different roles. The [security guide](SECURITY.md) covers the controls and remaining checks.
 
 ## Prerequisites
 
@@ -85,7 +86,7 @@ $env:AEGISCARE_BOOTSTRAP_ADMIN_NAME = "AegisCare Administrator"
 mvn spring-boot:run
 ```
 
-The first startup creates the bootstrap administrator if that email does not already exist. It never resets an existing password. Keep passwords and secrets out of source control.
+For a persistent local database, save the generated signing secret privately and reuse it at restart. The first startup creates the bootstrap administrator if that email does not already exist. It never resets an existing password. Keep passwords and secrets out of source control.
 
 ### H2 fallback for quick local work
 
@@ -104,14 +105,9 @@ npm run dev
 
 Open `http://localhost:5173`. The local Vite proxy forwards `/api/*` to `http://localhost:8080`. The landing page is public; care-team workspace routes require sign-in.
 
-## Admin onboarding
+## Local onboarding
 
-1. Sign in using the bootstrap administrator.
-2. Open **Administration → Hospitals** and create a hospital.
-3. Use **Staff accounts** to create a clinician and coordinator and assign each to a hospital.
-4. Sign out and sign in with the provisioned staff account to verify role restrictions and hospital scoping.
-
-See [backend/README.md](backend/README.md) for endpoint examples, schema details and environment configuration. See [SECURITY.md](SECURITY.md) for the authentication model, role boundaries, deployment-secret handling and remaining security work.
+Sign in using the development bootstrap administrator. Add a hospital and invite a clinician or coordinator in **Staff accounts**. Use a fictional email and open its local setup message in `backend/data/mailbox`. Follow the setup screen, then check the role boundaries. For hosted profiles use the [operator guide](docs/phase-2/SETUP.md).
 
 ## Tests and package
 
@@ -122,7 +118,7 @@ cd backend
 mvn clean test
 ```
 
-The MySQL 8 Testcontainers test runs automatically when Docker Desktop is available and is skipped when Docker is unavailable. It validates the MySQL-specific Flyway migrations, Hibernate schema validation, InnoDB table creation and UTC `Instant` persistence. To require the real-MySQL test locally, start Docker Desktop and run `mvn -Dtest=MySqlPersistenceIntegrationTest test` from `backend`.
+The MySQL 8 Testcontainers suite runs automatically when Docker Desktop is available and is skipped when Docker is unavailable. It validates the MySQL-specific Flyway migrations, Hibernate schema validation, InnoDB table creation and UTC `Instant` persistence. To require the MySQL tests locally, start Docker and run `node scripts/verify-release.mjs --require-mysql` from the project root of a clean Git checkout.
 
 Frontend checks:
 
@@ -133,18 +129,9 @@ npm test
 npm run build
 ```
 
-## Deployment: Vercel + Render + MySQL 8
+## Deployment rehearsal
 
-The root `render.yaml` defines two Render services:
-
-- `aegiscare-mysql`: private MySQL 8 service with a persistent disk mounted at `/var/lib/mysql`.
-- `aegiscare-backend`: Spring Boot Docker web service using the private MySQL endpoint and generated app credentials.
-
-Create/sync the Render Blueprint from the repository root. Both services are configured for Singapore; keep them in the same Render workspace and region. The MySQL Dockerfile exposes port 3306 for private-service port detection, and its data disk is mounted at `/var/lib/mysql`. Wait for the MySQL private service to become live before relying on the backend deployment. The database is not publicly exposed. Render resolves the backend Dockerfile and build context relative to `rootDir: backend`.
-
-Configure `AEGISCARE_CORS_ALLOWED_ORIGINS` to the exact Vercel origin. Configure the bootstrap administrator email/password in Render. After first successful account creation and login, set `AEGISCARE_BOOTSTRAP_ADMIN_ENABLED=false` and redeploy.
-
-For Vercel, set `VITE_API_BASE_URL` to the Render backend origin (without `/api/v1`). Never commit database credentials, bootstrap passwords, JWT secrets or real `.env` files.
+Use the [environment guide](docs/phase-1/environments.md) before configuring a host. The Render example targets staging with automatic deployment and administrator bootstrap disabled. Match the frontend build to its API profile. Development-only views and scoring endpoints stay outside the hosted scope.
 
 ### Database operations
 
@@ -154,4 +141,4 @@ Render-hosted MySQL requires a paid private service and persistent disk; it is n
 
 ## Important limitations
 
-Phase 1 establishes an application-security baseline, not full production/clinical readiness. Before any real patient use, AegisCare still needs independent security review, legal/privacy review, tested encrypted backups and restore, audit-retention policy, operational monitoring, clinical governance of triage rules, accessibility testing and end-to-end deployment validation. The current rule-based risk score is a prototype signal only and must not drive clinical decisions.
+This build supports synthetic rehearsals. Before any real patient use, AegisCare still needs independent security review, legal/privacy review, tested encrypted backups and restore, audit-retention policy, operational monitoring, clinical governance of triage rules, accessibility testing and end-to-end deployment validation. The current rule-based risk score is a prototype signal only and must not drive clinical decisions.

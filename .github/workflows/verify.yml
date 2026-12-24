@@ -3,7 +3,7 @@ name: Verify AegisCare
 on:
   pull_request:
   push:
-    branches: [main, master, 'feature/**']
+    branches: [main, master, 'feature/**', 'feat/**']
 
 permissions:
   contents: read
@@ -22,8 +22,14 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Check the offline workbook and local environment
+        working-directory: .
+        run: |
+          node --check tools/phase1/screen.js
+          node --test tools/phase1/metrics.test.cjs tools/phase1/workbook.test.cjs scripts/local-environment.test.mjs
       - run: npm ci
       - run: npm test
+      - run: npm run build:staging
       - run: npm run build
 
   backend:

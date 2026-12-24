@@ -38,6 +38,18 @@ public interface AppointmentRepository extends JpaRepository<Appointment, String
             countQuery = "select count(a) from Appointment a " + ACTIVE)
     Page<Visit> schedule(@Param("scope") String scope, Pageable page);
 
+    String CLOSED = SCOPE + "and a.status in ('completed', 'cancelled') "
+            + "and (:reference = '' or a.patientCode = :reference) ";
+
+    @Query(value = """
+            select a.id as id, a.patientCode as patientCode, d.fullName as doctorName, h.name as hospital,
+                   a.status as status, a.appointmentType as appointmentType, a.scheduledAt as scheduledAt
+            from Appointment a left join Doctor d on d.id = a.doctorId and d.hospitalId = a.hospitalId
+            left join Hospital h on h.id = a.hospitalId
+            """ + CLOSED + "order by a.scheduledAt desc, a.id",
+            countQuery = "select count(a) from Appointment a " + CLOSED)
+    Page<Visit> history(@Param("scope") String scope, @Param("reference") String reference, Pageable page);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Appointment a " + SCOPE + "and a.id = :id")
     Optional<Appointment> lockVisit(@Param("scope") String scope, @Param("id") String id);

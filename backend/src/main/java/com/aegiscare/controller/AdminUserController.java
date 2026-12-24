@@ -3,101 +3,119 @@ package com.aegiscare.controller;
 import com.aegiscare.entity.UserAccount;
 import com.aegiscare.repository.HospitalRepository;
 import com.aegiscare.repository.UserAccountRepository;
-import com.aegiscare.security.UserRole;
+import com.aegiscare.security.AuditTrail;
 import com.aegiscare.security.CurrentUserService;
-import org.springframework.transaction.annotation.Transactional;
+import com.aegiscare.security.UserRole;
+import com.aegiscare.service.StaffAccess;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/v1/admin/users")
 public class AdminUserController {
     private final UserAccountRepository accounts;
     private final HospitalRepository hospitals;
-    private final PasswordEncoder passwordEncoder;
     private final CurrentUserService user;
+    private final StaffAccess access;
+    private final AuditTrail audit;
 
     public AdminUserController(UserAccountRepository accounts, HospitalRepository hospitals,
-                               PasswordEncoder passwordEncoder, CurrentUserService user) {
-        this.user = user;
+                               CurrentUserService user, StaffAccess access, AuditTrail audit) {
         this.accounts = accounts;
         this.hospitals = hospitals;
-        this.passwordEncoder = passwordEncoder;
+        this.user = user;
+        this.access = access;
+        this.audit = audit;
     }
 
-    public record CreateUserRequest(
-            @NotBlank @Email @Size(max = 320) String email,
-            @NotBlank @Size(min = 2, max = 120) String fullName,
-            @NotBlank @Size(min = 12, max = 72) String password,
-            @NotNull UserRole role,
-            String hospitalId
-    ) { }
-
+    public record Invitation(@NotBlank @Email @Size(max=320) String email,
+                             @NotBlank @Size(min=2,max=120) String fullName,
+                             @NotNull UserRole role, @NotBlank @Size(max=255) String hospitalId) {}
+    public record RoleChange(@NotNull UserRole role) {}
     public record UserSummary(String id, String email, String fullName, String role,
-                              String hospitalId, boolean enabled, String createdAt) { }
+                              String hospitalId, boolean enabled, String createdAt, boolean pending, boolean enrolled) {}
 
     @GetMapping
     public List<UserSummary> list() {
-        return accounts.findAllByOrderByCreatedAtDesc().stream().map(AdminUserController::toSummary).toList();
+        boolean network = user.isAdmin();
+        return (network ? accounts.findAllByOrderByCreatedAtDesc()
+                : accounts.findByHospitalIdOrderByCreatedAtDesc(user.requireHospitalId())).stream()
+                .filter(account -> network || account.getRole() != UserRole.ADMIN)
+                .map(AdminUserController::summary).toList();
+    }
+
+    private void checkGrant(UserRole role, String site) {
+        if (role == UserRole.ADMIN || (!user.isAdmin()
+                && (role == UserRole.CLINIC_ADMIN || !user.requireHospitalId().equals(site)))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Choose a permitted role at your clinic");
+        }
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public UserSummary create(@Valid @RequestBody CreateUserRequest request) {
-        String email = request.email().trim().toLowerCase();
-        if (request.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must not exceed 72 UTF-8 bytes");
-        }
-        if (accounts.existsByEmailIgnoreCase(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
-        }
-        if (request.role() != UserRole.ADMIN && (request.hospitalId() == null || request.hospitalId().isBlank())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A hospital assignment is required for clinical and coordination accounts");
-        }
-        if (request.hospitalId() != null && !request.hospitalId().isBlank()
-                && !hospitals.existsById(request.hospitalId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected hospital does not exist");
-        }
-        UserAccount account = new UserAccount();
-        account.setEmail(email);
-        account.setFullName(request.fullName().trim());
-        account.setPasswordHash(passwordEncoder.encode(request.password()));
-        account.setRole(request.role());
-        account.setHospitalId(blankToNull(request.hospitalId()));
-        account.setEnabled(true);
-        return toSummary(accounts.save(account));
+    public UserSummary create(@Valid @RequestBody Invitation request) {
+        checkGrant(request.role(), request.hospitalId());
+        if (!hospitals.existsById(request.hospitalId())) throw missing();
+        return summary(access.invite(request.email().trim().toLowerCase(Locale.ROOT), request.fullName().trim(),
+                request.role(), request.hospitalId(), user.userId()));
+    }
+
+    private ResponseStatusException missing() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Account or clinic unavailable");
+    }
+
+    private UserAccount target(String id) {
+        var actor = user.account();
+        if (actor.getId().equals(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot change your own access");
+        return accounts.findLockedById(id).filter(a -> a.getRole() != UserRole.ADMIN)
+                .filter(a -> actor.getRole() == UserRole.ADMIN || (a.getRole() != UserRole.CLINIC_ADMIN
+                        && user.requireHospitalId().equals(a.getHospitalId()))).orElseThrow(this::missing);
     }
 
     @PatchMapping("/{id}/disable")
     @Transactional
     public UserSummary disable(@PathVariable String id) {
-        if (user.userId().equals(id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot disable your own account");
-        }
-        UserAccount account = accounts.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
-        if (account.getRole() == UserRole.ADMIN && account.isEnabled()
-                && accounts.findByRoleAndEnabledTrueOrderById(UserRole.ADMIN).size() <= 1) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The last active administrator cannot be disabled");
-        }
+        var account = target(id);
+        access.invalidate(account);
         account.setEnabled(false);
-        return toSummary(accounts.save(account));
+        account.setPendingInvite(false);
+        audit.change(user.account(), account.getHospitalId(), "ACCOUNT_DISABLED", id);
+        return summary(account);
     }
 
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
+    @PatchMapping("/{id}/revoke")
+    @Transactional
+    public UserSummary revoke(@PathVariable String id) {
+        var account = target(id);
+        account.revokeSessions();
+        audit.change(user.account(), account.getHospitalId(), "SESSIONS_REVOKED", id);
+        return summary(account);
     }
 
-    private static UserSummary toSummary(UserAccount account) {
+    @PatchMapping("/{id}/role")
+    @Transactional
+    public UserSummary role(@PathVariable String id, @RequestBody @Valid RoleChange input) {
+        var account = target(id);
+        checkGrant(input.role(), account.getHospitalId());
+        if (!account.isEnabled() || account.getRole() == input.role()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Select a new role for active staff");
+        }
+        String action = "ROLE_" + account.getRole() + "_TO_" + input.role();
+        account.setRole(input.role());
+        account.revokeSessions();
+        audit.change(user.account(), account.getHospitalId(), action, id);
+        return summary(account);
+    }
+
+    private static UserSummary summary(UserAccount account) {
         return new UserSummary(account.getId(), account.getEmail(), account.getFullName(),
-                account.getRole().name(), account.getHospitalId(), account.isEnabled(), account.getCreatedAt().toString());
+                account.getRole().name(), account.getHospitalId(), account.isEnabled(), account.getCreatedAt().toString(),
+                account.isPendingInvite(), account.getAuthenticator() != null);
     }
 }

@@ -111,16 +111,16 @@ class WorkflowIntegrationTest {
         }
         sample(remote, "OUTSIDE", 96);
         visit(remote);
-        mvc.perform(get(API + "dashboard/summary").with(as(coordinator)))
+        mvc.perform(get(API + "dashboard/summary").with(as(clinician)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total_sessions").value(31))
                 .andExpect(jsonPath("$.risk_distribution.medium").value(31))
                 .andExpect(jsonPath("$.active_emergencies").value(13))
                 .andExpect(jsonPath("$.recent_activity.length()").value(8))
                 .andExpect(jsonPath("$.priority_cases.length()").value(3));
-        mvc.perform(get(API + "coordination/summary").with(as(coordinator)))
+        mvc.perform(get(API + "coordination/summary").with(as(clinician)))
                 .andExpect(jsonPath("$.active_emergencies").value(13))
                 .andExpect(jsonPath("$.pending_appointments").value(31));
-        mvc.perform(post(REVIEWS + "search").with(as(coordinator)).contentType(JSON)
+        mvc.perform(post(REVIEWS + "search").with(as(clinician)).contentType(JSON)
                         .content("{\"page\":1,\"state\":\"open\",\"query\":\"demo\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(13))
                 .andExpect(jsonPath("$.items.length()").value(3))
@@ -155,7 +155,7 @@ class WorkflowIntegrationTest {
         mvc.perform(get(API + "dashboard/summary").with(as(clinician)))
                 .andExpect(jsonPath("$.active_emergencies").value(0))
                 .andExpect(jsonPath("$.total_sessions").value(1));
-        mvc.perform(post(REVIEWS + "search").with(as(coordinator)).contentType(JSON)
+        mvc.perform(post(REVIEWS + "search").with(as(clinician)).contentType(JSON)
                         .content("{\"state\":\"resolved\",\"query\":\"\"}"))
                 .andExpect(jsonPath("$.items[0].resolvedAt").isNotEmpty());
     }
@@ -165,7 +165,7 @@ class WorkflowIntegrationTest {
         sample(local, "OLD", 40).setStartedAt(Instant.now().minus(25, ChronoUnit.HOURS));
         sample(local, "NEW", 40);
         sample(remote, "REMOTE", 40);
-        String result = mvc.perform(get(API + "analytics/volume-trend").with(as(coordinator)))
+        String result = mvc.perform(get(API + "analytics/volume-trend").with(as(clinician)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(24))
                 .andReturn().getResponse().getContentAsString();
         var rows = mapper.readTree(result);
@@ -221,6 +221,86 @@ class WorkflowIntegrationTest {
                         .content("{\"previous\":\"confirmed\",\"status\":\"completed\"}"))
                 .andExpect(status().isNoContent());
         mvc.perform(get(VISITS).with(as(coordinator))).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void prematureCompletionPreservesTheConfirmedVisitAndBothCalendarLocks() throws Exception {
+        var doctor = addDoctor(local, "On duty");
+        var visit = visit(local);
+        var start = Instant.now().plusSeconds(172800).truncatedTo(ChronoUnit.SECONDS);
+        visit.setScheduledAt(start);
+        visit.setStatus("confirmed");
+        visit.setDoctorId(doctor);
+        visits.saveAndFlush(visit);
+        mvc.perform(patch(VISITS + "/" + visit.getId()).with(as(coordinator)).contentType(JSON)
+                        .content("{\"previous\":\"confirmed\",\"status\":\"completed\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(
+                        "This visit cannot be completed before its scheduled start."));
+        mvc.perform(get(VISITS).with(as(coordinator))).andExpect(jsonPath("$.items[0].status").value("confirmed"))
+                .andExpect(jsonPath("$.serverTime").exists());
+        assertThat(visits.overlapping(local, doctor, "OTHER", start.minusSeconds(1800), start.plusSeconds(1800))).hasSize(1);
+        assertThat(visits.overlapping(local, "OTHER", "EXAMPLE", start.minusSeconds(1800), start.plusSeconds(1800))).hasSize(1);
+    }
+
+    @Test
+    void historyIncludesOnlyMatchingClosedVisitsAtThisSite() throws Exception {
+        var closed = visit(local);
+        closed.setStatus("completed");
+        visit(remote).setStatus("cancelled");
+        visit(local);
+        visits.flush();
+        mvc.perform(post(VISITS + "/history/search").with(as(coordinator)).contentType(JSON)
+                .content("{\"reference\":\"EXAMPLE\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].id").value(closed.getId()));
+        mvc.perform(post(VISITS + "/history/search").with(as(coordinator)).contentType(JSON)
+                .content("{\"reference\":\"OTHER\"}")).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void clinicAdminOnlySeesAndChangesStaffAtHome() throws Exception {
+        var manager = staff(UserRole.CLINIC_ADMIN);
+        var other = staff(UserRole.RECEPTIONIST);
+        other.setHospitalId(remote);
+        accounts.flush();
+        mvc.perform(get(API + "admin/hospitals").with(as(manager)))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(local));
+        mvc.perform(get(API + "admin/users").with(as(manager)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[?(@.hospitalId == '" + remote + "')]").isEmpty());
+        mvc.perform(patch(API + "admin/users/" + other.getId() + "/disable").with(as(manager)))
+                .andExpect(status().isNotFound());
+        mvc.perform(patch(API + "admin/users/" + clinician.getId() + "/role").with(as(manager)).contentType(JSON)
+                .content("{\"role\":\"ADMIN\"}")).andExpect(status().isForbidden());
+        mvc.perform(post(API + "admin/users").with(as(manager)).contentType(JSON).content(
+                mapper.writeValueAsString(Map.of("email","other@example.test","fullName","Example User",
+                        "role","COORDINATOR","hospitalId",remote)))).andExpect(status().isForbidden());
+        mvc.perform(get(API + "admin/audit/verify").with(as(manager))).andExpect(status().isForbidden());
+        mvc.perform(patch(API + "admin/users/" + clinician.getId() + "/role").with(as(manager)).contentType(JSON)
+                .content("{\"role\":\"COORDINATOR\"}")).andExpect(status().isOk());
+        assertThat(clinician.getSessionVersion()).isEqualTo(1);
+        assertThat(other.isEnabled()).isTrue();
+    }
+
+    @Test
+    void receptionCanConfirmButCannotCompleteOrReadClinicalOrRemoteRecords() throws Exception {
+        var desk = staff(UserRole.RECEPTIONIST);
+        var appointment = visit(local);
+        var outside = visit(remote);
+        outside.setPatientCode("SECRET-OTHER-CLINIC");
+        visits.flush();
+        String confirm = "{\"previous\":\"pending\",\"status\":\"confirmed\"}";
+        mvc.perform(get(VISITS).with(as(desk))).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(patch(VISITS + "/" + outside.getId()).with(as(desk)).contentType(JSON).content(confirm))
+                .andExpect(status().isNotFound()).andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                        .doesNotContain(outside.getPatientCode()));
+        mvc.perform(patch(VISITS + "/" + appointment.getId()).with(as(desk)).contentType(JSON).content(confirm))
+                .andExpect(status().isNoContent());
+        mvc.perform(patch(VISITS + "/" + appointment.getId()).with(as(desk)).contentType(JSON)
+                .content("{\"previous\":\"confirmed\",\"status\":\"completed\"}")).andExpect(status().isForbidden());
+        for (String path : java.util.List.of("admin/audit","admin/users","coordination/queue","triage/sessions",
+                "analytics/volume-trend","emergency/high-risk","dashboard/summary")) {
+            mvc.perform(get(API + path).with(as(desk))).andExpect(status().isForbidden());
+        }
     }
 
     private String addDoctor(String facility, String name) throws Exception {

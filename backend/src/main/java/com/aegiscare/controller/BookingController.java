@@ -5,6 +5,7 @@ import com.aegiscare.repository.AppointmentRepository;
 import com.aegiscare.repository.DoctorRepository;
 import com.aegiscare.repository.PatientRepository;
 import com.aegiscare.security.CurrentUserService;
+import com.aegiscare.security.AuditTrail;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
@@ -23,14 +24,16 @@ public class BookingController {
     private final AppointmentRepository appointments;
     private final DoctorRepository doctors;
     private final PatientRepository patients;
+    private final AuditTrail audit;
     private final CurrentUserService user;
 
-    public BookingController(AppointmentRepository appointments, DoctorRepository doctors,
+    public BookingController(AuditTrail audit, AppointmentRepository appointments, DoctorRepository doctors,
                              PatientRepository patients, CurrentUserService user) {
         this.appointments = appointments;
         this.doctors = doctors;
         this.patients = patients;
         this.user = user;
+        this.audit = audit;
     }
 
     public record Booking(@NotBlank @Size(max = 64) String patientCode,
@@ -64,7 +67,9 @@ public class BookingController {
         visit.setAppointmentType(request.appointmentType());
         visit.setScheduledAt(start);
         visit.setCreatedByUserId(user.userId());
-        return Map.of("id", appointments.save(visit).getId());
+        appointments.save(visit);
+        audit.change(user.account(), hospitalId, "VISIT_BOOKED", visit.getId());
+        return Map.of("id", visit.getId());
     }
 
     private static ResponseStatusException unavailable() {

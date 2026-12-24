@@ -133,8 +133,8 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
-    void coordinatorIsScopedToAssignedHospital() throws Exception {
-        String token = login("coordinator@test.aegiscare.local", "TestCoordinatorPassword2026!");
+    void clinicianIsScopedToAssignedHospital() throws Exception {
+        String token = login("clinician@test.aegiscare.local", "TestClinicianPassword2026!");
         mvc.perform(get("/api/v1/dashboard/summary").header("Authorization", bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hospitals_tracked").value(1));
@@ -180,11 +180,11 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
-    void coordinatorCannotSeeAnotherHospitalsEmergencyQueue() throws Exception {
+    void coordinatorCannotReadClinicalQueuesEvenAtHomeSite() throws Exception {
         String token = login("coordinator@test.aegiscare.local", "TestCoordinatorPassword2026!");
         mvc.perform(get("/api/v1/emergency/high-risk")
                         .header("Authorization", bearer(token)))
-                .andExpect(status().isOk())
+                .andExpect(status().isForbidden())
                 .andExpect(content().string(not(containsString("PATIENT-B-HIGH-RISK"))));
     }
 
@@ -194,6 +194,14 @@ class AuthSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"admin@test.aegiscare.local\",\"password\":\"wrong-password\"}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void signingOutRevokesBothBrowsers() throws Exception {
+        String a = login("admin@test.aegiscare.local", "TestAdminPassword2026!");
+        String b = login("admin@test.aegiscare.local", "TestAdminPassword2026!");
+        mvc.perform(post("/api/v1/auth/logout").header("Authorization", bearer(a))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", bearer(b))).andExpect(status().isUnauthorized());
     }
 
     private String login(String email, String password) throws Exception {

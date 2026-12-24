@@ -41,3 +41,53 @@ test('hourly chart keeps all points with a readable subset of tick labels', () =
   assert.equal(svg.match(/<circle /g)?.length, 24);
   assert.equal(svg.match(/<text /g)?.length, 7);
 });
+
+import { matchesRuntime, visibleInMode } from '../src/deployment.ts';
+
+test('build mode and deployment origin must match before authentication', () => {
+  assert.ok(matchesRuntime('development', '', 'development'));
+  assert.ok(matchesRuntime('staging', 'https://staging.test', 'staging'));
+  assert.ok(matchesRuntime('production', '', 'production'));
+  assert.ok(!matchesRuntime('production', '', 'staging'));
+  assert.ok(!matchesRuntime('preview', '', 'preview'));
+  for (const origin of ['http://api.test', 'https://api.test/path', 'https://user@api.test', '*']) {
+    assert.ok(!matchesRuntime('production', origin, 'production'));
+  }
+});
+
+test('hosted navigation exposes routine views only', () => {
+  for (const id of ['dashboard', 'triage', 'emergency', 'analytics', 'unknown']) {
+    assert.ok(!visibleInMode(id, 'staging') && !visibleInMode(id, 'production'));
+  }
+  assert.ok(visibleInMode('coordination', 'staging') && visibleInMode('admin', 'production'));
+  assert.ok(visibleInMode('triage', 'development'));
+});
+
+test('entry page and shared styles use local assets without third-party font requests', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const path of ['index.html', 'src/styles/main.css', 'src/styles/workspace.css']) {
+    const source = await readFile(new URL('../' + path, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /(?:@import\s+|url\(\s*|(?:href|src)\s*=\s*)['"]?(?:https?:)?\/\//i);
+  }
+});
+
+import { canComplete } from '../src/visit-time.ts';
+test('only offer completion when the server has reached the start time', () => {
+  const start = '2026-12-22T10:00:00+05:30';
+  assert.ok(!canComplete(start, '2026-12-22T04:29:59.999Z'));
+  assert.ok(canComplete(start, '2026-12-22T04:30:00Z'));
+  assert.ok(!canComplete(start, ''));
+  assert.ok(!canComplete('', '2026-12-23T00:00:00Z'));
+});
+
+import { canOpen } from '../src/deployment.ts';
+test('clinical routes stay private and hosted network operators only manage setup', () => {
+  for (const role of ['COORDINATOR', 'RECEPTIONIST', 'CLINIC_ADMIN']) {
+    assert.ok(!canOpen('dashboard', role, 'development'));
+    assert.ok(!canOpen('triage', role, 'development'));
+    assert.ok(canOpen('coordination', role, 'staging'));
+  }
+  assert.ok(!canOpen('coordination', 'ADMIN', 'production'));
+  assert.ok(canOpen('admin', 'CLINIC_ADMIN', 'production'));
+  assert.ok(!canOpen('admin', 'RECEPTIONIST', 'production'));
+});

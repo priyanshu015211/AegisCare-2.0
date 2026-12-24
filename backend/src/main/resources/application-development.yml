@@ -1,0 +1,8 @@
+# Local development only. Use the disposable demo or local MySQL with fictional data.
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+aegiscare:
+  storage:
+    require-mysql: ${AEGISCARE_REQUIRE_MYSQL:false}
+  cors:
+    allowed-origins: ${AEGISCARE_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173,http://127.0.0.1:4173}

@@ -1,3 +1,4 @@
+import { renderAudit } from './audit';
 import { api, type AuthUser } from '../api/client';
 import { escapeHtml, panelHeader } from '../components/ui';
 import { heading, notice, refreshButton, showError } from '../components/workspace';
@@ -33,18 +34,21 @@ function facilityForm(h?: Hospital) {
 }
 
 export async function renderAdmin(container: HTMLElement, user: AuthUser) {
-  if (user.role !== 'ADMIN') return;
+  const network = user.role === 'ADMIN';
+  if (!network && user.role !== 'CLINIC_ADMIN') return;
   const path = '/admin/hospitals';
-  let staff = false;
+  let staff = !network;
+  let audit = false;
   async function load(message = '') {
     container.innerHTML = '<div class="page-loading" role="status">Loading hospitals…</div>';
     try {
       const hospitals = await api.get<Hospital[]>(path);
       hospitals.sort((a, b) => a.name.localeCompare(b.name));
-      container.innerHTML = heading('Administration', 'Manage facilities and team access across the network.', refreshButton) + `
+      container.innerHTML = heading('Administration', network ? 'Set up facilities and delegate clinic access.' : 'Manage staff at your assigned clinic.', refreshButton) + `
         <div class="work-line mb-5">
-          <button id="facilities" class="${staff ? 'button-secondary' : 'button-primary'}" aria-pressed="${!staff}">Hospitals</button>
+          <button id="facilities" ${network ? '' : 'hidden'} class="${staff || audit ? 'button-secondary' : 'button-primary'}" aria-pressed="${!staff && !audit}">Hospitals</button>
           <button id="staff" class="${staff ? 'button-primary' : 'button-secondary'}" aria-pressed="${staff}">Staff accounts</button>
+          <button id="audit" class="${audit ? 'button-primary' : 'button-secondary'}" aria-pressed="${audit}">Access history</button>
         </div>
         <div id="admin-body">
         <div id="feedback"></div>
@@ -56,18 +60,23 @@ export async function renderAdmin(container: HTMLElement, user: AuthUser) {
               <small>Beds ${Number(h.currentOccupancy)} / ${Number(h.totalBeds)} · ER ${Number(h.erOccupancy)} / ${Number(h.erCapacity)}</small>
               <progress class="capacity-progress" value="${Number(h.currentOccupancy)}" max="${Math.max(1, h.totalBeds)}" aria-label="Bed occupancy"></progress></div>
               <button class="button-secondary" data-edit="${index}">Edit occupancy</button>
-            </article>`).join('') || '<p class="hint">Add your first hospital to start triage and assign staff.</p>'}</div>
+            </article>`).join('') || '<p class="hint">Add your first clinic to invite staff and assign roles.</p>'}</div>
           </section>
           <div id="editor"></div>
         </div></div>`;
-      container.querySelector<HTMLButtonElement>('#staff')!.onclick = () => { if (!staff) { staff = true; void load(); } };
-      container.querySelector<HTMLButtonElement>('#facilities')!.onclick = () => { if (staff) { staff = false; void load(); } };
+      container.querySelector<HTMLButtonElement>('#staff')!.onclick = () => { if (!staff) { staff = true; audit = false; void load(); } };
+      container.querySelector<HTMLButtonElement>('#facilities')!.onclick = () => { if (network && (staff || audit)) { staff = false; audit = false; void load(); } };
+      container.querySelector<HTMLButtonElement>('#audit')!.onclick = () => { staff = false; audit = true; void load(); };
+      if (audit) {
+        container.querySelector<HTMLButtonElement>('#refresh')!.onclick = () => void load();
+        return renderAudit(container.querySelector<HTMLElement>('#admin-body')!, network);
+      }
       const feedback = container.querySelector<HTMLElement>('#feedback')!;
       const editor = container.querySelector<HTMLElement>('#editor')!;
       if (message) notice(feedback, message);
       container.querySelector<HTMLButtonElement>('#refresh')!.onclick = () => void load();
 
-      if (staff) return renderStaff(container.querySelector<HTMLElement>('#admin-body')!, hospitals, user);
+      if (staff || !network) return renderStaff(container.querySelector<HTMLElement>('#admin-body')!, hospitals, user);
 
       function edit(hospital?: Hospital) {
         editor.innerHTML = facilityForm(hospital);

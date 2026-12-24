@@ -1,0 +1,13 @@
+# Deployment configuration only. Clinical use still requires the pilot review.
+aegiscare:
+  storage:
+    require-mysql: true
+  cors:
+    allowed-origins: ${AEGISCARE_CORS_ALLOWED_ORIGINS:}
+  security:
+    jwt:
+      ttl-minutes: ${AEGISCARE_JWT_TTL_MINUTES:15}
+server:
+  error:
+    include-stacktrace: never
+    include-message: never

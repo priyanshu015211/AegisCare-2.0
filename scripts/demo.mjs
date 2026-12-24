@@ -1,4 +1,5 @@
 // Synthetic, loopback-only demo. No accounts, visits or edits survive a restart.
+import { localEnvironment } from './local-environment.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -12,8 +13,10 @@ const frontend = resolve(root, 'frontend');
 const backend = resolve(root, 'backend');
 const host = '127.0.0.1';
 
+const env = localEnvironment();
+
 function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
+  const result = spawnSync(command, args, { cwd, env, stdio: 'inherit', shell: process.platform === 'win32' });
   if (result.error || result.status !== 0) {
     throw new Error(`${command} failed. Check that JDK 21, Maven and Node.js 24 with npm are on PATH.`);
   }
@@ -34,12 +37,11 @@ run('mvn', ['--batch-mode', '--no-transfer-progress', '-DskipTests', 'package'],
 
 const password = randomBytes(15).toString('hex');
 const email = 'demo@localhost.test';
-const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-  !/^(SPRING_|AEGISCARE_|GOOGLE_CLOUD_API_KEY|SERVER_|PORT$)/i.test(key)));
 const api = spawn('java', ['-jar', 'target/aegiscare-backend.jar'], {
   cwd: backend, stdio: 'inherit',
   env: {
     ...env,
+    SPRING_PROFILES_ACTIVE: 'development',
     SERVER_ADDRESS: host,
     SPRING_DATASOURCE_URL: 'jdbc:h2:mem:demo;MODE=PostgreSQL;DB_CLOSE_DELAY=-1',
     SPRING_DATASOURCE_USERNAME: 'sa',

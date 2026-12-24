@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>Clinic review · AegisCare</title>
+  <link rel="stylesheet" href="workbook.css">
+  <script src="metrics.js" defer></script>
+  <script src="workbook.js" defer></script>
+  <script src="evidence.js" defer></script>
+  <script src="screen.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><b aria-hidden="true">A</b> AegisCare <span>Clinic review</span></div>
+    <div class="actions">
+      <button id="load">Open draft</button>
+      <input id="file" type="file" accept=".json" hidden>
+      <button id="print">Print review</button>
+      <button class="primary" id="save">Save draft ↓</button>
+    </div>
+  </header>
+  <main>
+    <aside>
+      <div class="overline">Phase 01 · Discovery</div>
+      <h1>Routine visits</h1>
+      <div class="progress"><progress value="0" max="1"></progress><small id="status"></small></div>
+      <nav aria-label="Workbook sections"></nav>
+      <div class="help">
+        <strong>Local file only</strong>
+        <p>Use fictional scenarios and aggregate totals. Keep patient details, names and credentials out.</p>
+        <p>No automatic saving. Drafts are plain JSON. Store them privately outside Git.</p>
+        <button id="sample">Try an example</button>
+        <button id="clear">Start blank</button>
+      </div>
+    </aside>
+    <article>
+      <div id="indicator" class="overline"></div>
+      <h2 tabindex="-1"></h2>
+      <p id="intro"></p>
+      <div id="report" hidden><button id="import-report">Import build report</button>
+        <input type="file" id="build-file" accept=".json" hidden>
+        <p>Imports the revision and test counts only. Confirm the source and review skipped checks.</p></div>
+      <div id="results" hidden>
+        <div class="tiles">
+          <div><span>Mean booking</span><strong id="mean"></strong></div>
+          <div><span>Open callbacks</span><strong id="callbacks"></strong></div>
+          <div><span>No-show rate</span><strong id="rate"></strong></div>
+        </div>
+        <p id="formula"></p>
+      </div>
+      <form autocomplete="off" novalidate></form>
+      <div id="pending"></div>
+      <footer><button id="back">← Back</button><button id="next" class="primary">Continue →</button></footer>
+      <div id="message" role="status"></div>
+    </article>
+  </main>
+  <section id="paper" aria-label="Review printout"></section>
+  <noscript>This offline workbook needs JavaScript. Open the workflow in docs/phase-1 for a paper walkthrough.</noscript>
+</body>
+</html>
